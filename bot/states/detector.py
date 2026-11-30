@@ -15,6 +15,7 @@ PRIORITY: list[tuple[str, State]] = [
     # A permanent choice outranks every dismissable screen so nothing ever taps through it.
     ("faction_choice", State.CHOICE_REQUIRED),
     ("mount_choice_button", State.MOUNT_CHOICE),
+    ("jigsaw_instruction", State.JIGSAW),
     # The game's "continuous mode" dims everything (popups included) and is the screen a long
     # farm is expected to sit on, so it outranks popups and the HUD.
     ("auto_mode_title", State.AUTO_MODE),

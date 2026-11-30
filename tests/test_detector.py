@@ -41,6 +41,7 @@ def detect(present, app=PKG, frame=None):
     ({"mount_choice_button"}, State.MOUNT_CHOICE),
     ({"event_popup_close"}, State.EVENT_POPUP),
     ({"tap_to_continue_text"}, State.TAP_TO_CONTINUE),
+    ({"jigsaw_instruction"}, State.JIGSAW),
     ({"menu_back_arrow"}, State.MENU_SCREEN),
     ({"loading_gate_art"}, State.LOADING),
     ({"quest_follow_button"}, State.QUEST_DETAIL),
@@ -70,6 +71,8 @@ def test_single_template_maps_to_state(present, expected):
     # the gate art is also the login screen's background: login must win
     ({"login_icons", "loading_gate_art"}, State.LOGIN_ENTER),
     ({"event_popup_close", "hud_caret"}, State.EVENT_POPUP),
+    # the jigsaw screen also has the menu back arrow: it must not be closed as a plain menu
+    ({"jigsaw_instruction", "menu_back_arrow"}, State.JIGSAW),
     # the character-select screen has the same back arrow as menus: it must win
     ({"char_select_header", "menu_back_arrow"}, State.CHAR_SELECT),
     ({"boss_challenge_row", "cutscene_skip"}, State.BOSS_PROMPT),
@@ -132,7 +135,7 @@ EXPECTED_STATE = {
     "q0": State.QUEST_DETAIL, "q2": State.BOSS_PROMPT, "mk1": State.CHOICE_REQUIRED,
     "q1": State.CUTSCENE, "q3": State.FARMING, "mount1": State.MOUNT_CHOICE,
     "event1": State.EVENT_POPUP, "load1": State.LOADING,
-    "tap1": State.TAP_TO_CONTINUE, "menu1": State.MENU_SCREEN,
+    "jigsaw1": State.JIGSAW, "tap1": State.TAP_TO_CONTINUE, "menu1": State.MENU_SCREEN,
 }
 
 

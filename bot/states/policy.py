@@ -64,6 +64,11 @@ class Policy:
             # Permanent in-game choices (faction etc.) are the user's call, never the bot's.
             return [Capture("choice_required"),
                     Halt("a permanent choice screen is open: choose by hand, then restart the bot")]
+        if state is State.JIGSAW:
+            # Puzzle screens are the user's to solve. Never Back out of it either: the quest just
+            # reopens it (that was the 30-in-90 menu loop).
+            return [Capture("jigsaw"),
+                    Halt("a jigsaw puzzle is open: solve it by hand, then restart the bot")]
         if state is State.TAP_TO_CONTINUE:
             return [Tap(*self._cfg.point("tap_continue"), label="tap_continue"), Wait(1.5)]
         if state is State.MENU_SCREEN:

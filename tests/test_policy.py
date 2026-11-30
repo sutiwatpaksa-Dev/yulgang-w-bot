@@ -329,3 +329,12 @@ def test_menu_screen_that_opened_by_itself_is_closed_with_back(maker):
     actions = p.decide(snap(State.MENU_SCREEN))
     assert isinstance(actions[0], Back)
     assert not taps(actions)  # never taps inside a menu (no buying/equipping by accident)
+
+
+@pytest.mark.parametrize("maker", [make, make_quest])
+def test_jigsaw_halts_and_keeps_a_picture_never_closes_or_solves_it(maker):
+    p, _, _ = maker()
+    actions = p.decide(snap(State.JIGSAW))
+    assert any(isinstance(a, Halt) for a in actions)
+    assert any(isinstance(a, Capture) for a in actions)
+    assert not taps(actions) and not any(isinstance(a, Back) for a in actions)

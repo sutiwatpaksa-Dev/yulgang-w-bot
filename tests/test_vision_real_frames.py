@@ -56,7 +56,8 @@ TRUTH = {
     "mount_choice_button": ({"mount1"}, None),
     "event_popup_close": ({"event1"}, None),
     "tap_to_continue_text": ({"tap1"}, None),
-    "menu_back_arrow": ({"menu1"}, None),  # character-select's arrow differs (0.67), no clash
+    "jigsaw_instruction": ({"jigsaw1"}, None),
+    "menu_back_arrow": ({"menu1", "jigsaw1"}, None),  # character-select's arrow differs (0.67), no clash
     # same art as the login background, so it is also present in the login frame
     "loading_gate_art": ({"load1", "r3"}, None),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows
