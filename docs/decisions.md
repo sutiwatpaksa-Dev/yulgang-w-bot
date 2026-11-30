@@ -41,7 +41,7 @@
 - ต้องเปิด LDPlayer → Settings → Other settings → ADB debugging → Open local connection และรีสตาร์ท emulator ถึงจะเสถียร (ก่อนตั้งค่าเจอ offline / หายจากรายการ)
 - `adb exec-out screencap -p` ได้ภาพเกมจริง (1600x900, ไม่ใช่จอดำ) และเกมไม่ตัด adb ขณะรัน
 - บน PowerShell 5.1 ห้ามใช้ `>` กับข้อมูลไบนารี ให้ผ่าน `cmd /c` (ใน Python ใช้ subprocess อ่าน stdout เป็น bytes)
-- สถานะ: ใช้ LDPlayer 9 ต่อในเฟส 1 (Proposed → รอผู้ใช้ยืนยันเป็น Decided) ยังไม่ได้เทียบกับ MuMu 12
+- สถานะ: **Decided** ใช้ LDPlayer 9 ในเฟส 1 (ผู้ใช้ยืนยัน 2026-11-30) ยังไม่ได้เทียบกับ MuMu 12 ทบทวนตอนเริ่มเฟส 2
 
 ## D8 — Repo เป็น private บน GitHub (Proposed→ทำแล้ว)
 เหตุผล: โปรเจกต์บอทเกม ไม่ควรเปิดสาธารณะ; เปลี่ยนได้ทุกเมื่อ
