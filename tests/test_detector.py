@@ -43,6 +43,7 @@ def detect(present, app=PKG, frame=None, guide=None):
     ({"mount_choice_button"}, State.MOUNT_CHOICE),
     ({"event_popup_close"}, State.EVENT_POPUP),
     ({"tap_to_continue_text"}, State.TAP_TO_CONTINUE),
+    ({"quit_confirm_text"}, State.QUIT_CONFIRM),
     ({"jigsaw_instruction"}, State.JIGSAW),
     ({"menu_back_arrow"}, State.MENU_SCREEN),
     ({"loading_gate_art"}, State.LOADING),
@@ -73,6 +74,9 @@ def test_single_template_maps_to_state(present, expected):
     # the gate art is also the login screen's background: login must win
     ({"login_icons", "loading_gate_art"}, State.LOGIN_ENTER),
     ({"event_popup_close", "hud_caret"}, State.EVENT_POPUP),
+    # the quit dialog appears over everything (incl. guide bubbles and menus) and must win
+    ({"quit_confirm_text", "hud_caret"}, State.QUIT_CONFIRM),
+    ({"revive_title", "quit_confirm_text"}, State.DEAD),
     # the jigsaw screen also has the menu back arrow: it must not be closed as a plain menu
     ({"jigsaw_instruction", "menu_back_arrow"}, State.JIGSAW),
     # the character-select screen has the same back arrow as menus: it must win
@@ -137,7 +141,7 @@ EXPECTED_STATE = {
     "q0": State.QUEST_DETAIL, "q2": State.BOSS_PROMPT, "mk1": State.CHOICE_REQUIRED,
     "q1": State.CUTSCENE, "q3": State.FARMING, "mount1": State.MOUNT_CHOICE,
     "event1": State.EVENT_POPUP, "load1": State.LOADING,
-    "skill0": State.GUIDE_HINT, "mk2": State.GUIDE_HINT,
+    "quit1": State.QUIT_CONFIRM, "skill0": State.GUIDE_HINT, "mk2": State.GUIDE_HINT,
     "mk5": State.GUIDE_HINT, "jigsaw1": State.JIGSAW, "tap1": State.TAP_TO_CONTINUE, "menu1": State.MENU_SCREEN,
 }
 
@@ -169,3 +173,10 @@ def test_guide_bubble_priority(present, expected):
 def test_guide_bubble_position_is_exposed():
     snap = detect({"hud_caret"}, guide=True)
     assert (snap.matches["guide_bubble"].x, snap.matches["guide_bubble"].y) == (1349, 537)
+
+
+def test_guide_state_also_reports_which_known_bubble_text_is_showing():
+    snap = detect({"guide_skills_text"}, guide=True)
+    assert snap.state is State.GUIDE_HINT
+    assert "guide_skills_text" in snap.matches and "guide_bubble" in snap.matches
+    assert "guide_skills_text" not in detect({"hud_caret"}, guide=True).matches

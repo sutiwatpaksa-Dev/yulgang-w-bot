@@ -11,8 +11,8 @@ from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, S
                               Tap, Wait)
 
 GAME_LAUNCH_WAIT_S = 30.0  # cold start (logo, announcement) takes a while
-GUIDE_TARGET_OFFSET_RIGHT = 48  # from the bubble's right edge to the icon centre
-GUIDE_TARGET_OFFSET_LEFT = 38   # from the bubble's left edge to the icon centre
+# bubble text template -> the ui_points button the bubble tells us to press
+GUIDE_TARGETS = {"guide_skills_text": "skills_button"}
 UNKNOWN_CAPTURE_COOLDOWN_S = 60.0  # at most one "unknown screen" picture per minute
 
 # state -> (button name in ui_points, seconds to wait afterwards)
@@ -69,6 +69,9 @@ class Policy:
             # Permanent in-game choices (faction etc.) are the user's call, never the bot's.
             return [Capture("choice_required"),
                     Halt("a permanent choice screen is open: choose by hand, then restart the bot")]
+        if state is State.QUIT_CONFIRM:
+            # Always "keep playing" (left button); the bot must never exit the game by tapping.
+            return [Tap(*self._cfg.point("quit_cancel"), label="quit_cancel"), Wait(1.0)]
         if state is State.GUIDE_HINT:
             return self._on_guide_hint(snap)
         if state is State.JIGSAW:
@@ -128,16 +131,14 @@ class Policy:
             return [Capture("guide_stuck"),
                     Halt(f"the same guide bubble was tapped {self._cfg.guide_max_repeats} times "
                          "without progress: check the screen by hand")]
-        # The bubble only labels the target: the icon it points at (white double chevron) sits
-        # right next to it, to the right ("แตะวิชายุทธ์") or to the left ("แตะเควสหลักต่อสิ").
-        # Try the right side first and alternate while the bubble stays.
-        m = snap.matches["guide_bubble"]
-        half = m.w // 2
-        if self._guide_repeats % 2 == 1:
-            x = m.x + half + GUIDE_TARGET_OFFSET_RIGHT
-        else:
-            x = m.x - half - GUIDE_TARGET_OFFSET_LEFT
-        return [Tap(x, m.y, label="guide_target"), Wait(2.0)]
+        # The bubble only *names* the button to press ("แตะวิชายุทธ์" = tap Skills); it is not
+        # tappable and the icon beside it is not necessarily the target. Act only on bubble
+        # texts we have mapped; never guess for an unknown one.
+        for text, point in GUIDE_TARGETS.items():
+            if text in snap.matches:
+                return [Tap(*self._cfg.point(point), label=point), Wait(2.0)]
+        return [Capture("guide_unknown"),
+                Halt("an unknown guide bubble is showing: add its text template to GUIDE_TARGETS")]
 
     def _on_farming(self, now: float) -> list[Action]:
         if not self._quest_mode:
@@ -195,6 +196,13 @@ class Policy:
                 return [Capture("unknown")]  # keep a picture of the unfamiliar screen
             return []  # rate-limited so a 4 h run cannot flood the disk
         elapsed = now - self._unknown_since
+        if self._cfg.on_unknown == "halt":
+            # Something new: stop, keep a picture and let a human look. Pressing Back at random
+            # can open the quit dialog or leave the quest half-done.
+            if elapsed >= self._cfg.unknown_halt_s:
+                return [Capture("unknown_halt"),
+                        Halt("an unrecognised screen stayed open: look at captures/ and add it")]
+            return []
         if elapsed >= self._cfg.unknown_restart_s:
             self._unknown_since = None  # next unknown screen is a new episode
             self._backed_out = False

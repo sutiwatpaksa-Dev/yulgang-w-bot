@@ -132,7 +132,7 @@ def test_map_timer_resets_when_map_closes():
 # ---- unknown screens escalate ------------------------------------------------------------
 
 def test_unknown_captures_then_backs_out_then_restarts():
-    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90, on_unknown="recover")
     first = p.decide(snap(State.UNKNOWN))
     assert kinds(first) == ["Capture"]  # keep a picture of the unfamiliar screen
     clock.t = 10
@@ -147,7 +147,7 @@ def test_unknown_captures_then_backs_out_then_restarts():
 
 
 def test_unknown_episode_resets_after_a_known_screen():
-    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90, on_unknown="recover")
     p.decide(snap(State.UNKNOWN))
     clock.t = 15
     p.decide(snap(State.FARMING))
@@ -157,7 +157,7 @@ def test_unknown_episode_resets_after_a_known_screen():
 
 
 def test_after_restart_next_unknown_starts_a_new_episode():
-    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90, on_unknown="recover")
     p.decide(snap(State.UNKNOWN))
     clock.t = 95
     p.decide(snap(State.UNKNOWN))  # restart
@@ -184,7 +184,7 @@ def test_challenge_never_taps_it_halts_and_keeps_a_picture():
 # ---- game's own "continuous mode" screen and loading screens ---------------------------------
 
 def test_auto_mode_is_healthy_farming_and_is_never_tapped_or_backed_out_of():
-    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90, on_unknown="recover")
     for t in (0, 30, 60, 500):
         clock.t = t
         assert p.decide(snap(State.AUTO_MODE)) == []
@@ -219,7 +219,7 @@ def test_loading_timer_resets_when_a_real_screen_appears():
 
 
 def test_unknown_captures_are_rate_limited():
-    p, _, clock = make()
+    p, _, clock = make(on_unknown="recover")
     assert kinds(p.decide(snap(State.UNKNOWN))) == ["Capture"]
     clock.t = 5
     p.decide(snap(State.FARMING))
@@ -338,29 +338,32 @@ def test_jigsaw_halts_and_keeps_a_picture_never_closes_or_solves_it(maker):
     assert any(isinstance(a, Halt) for a in actions)
     assert any(isinstance(a, Capture) for a in actions)
     assert not taps(actions) and not any(isinstance(a, Back) for a in actions)
+def guide_snap(known=True, x=1349, y=537, w=162, h=53):
+    matches = {"guide_bubble": Match(x, y, 0.8, w, h)}
+    if known:
+        matches["guide_skills_text"] = Match(1349, 537, 0.95)
+    return Snapshot(State.GUIDE_HINT, matches=matches)
 
 
-def guide_snap(x=1349, y=537, w=162, h=53):
-    return Snapshot(State.GUIDE_HINT, matches={"guide_bubble": Match(x, y, 0.8, w, h)})
-
-
-def test_quest_mode_taps_the_icon_next_to_the_guide_bubble_not_the_bubble():
-    p, _, _ = make_quest()
+def test_quest_mode_follows_a_known_guide_bubble_to_the_button_its_text_names():
+    p, cfg, _ = make_quest()
     actions = p.decide(guide_snap())
-    assert taps(actions) == [(1349 + 81 + 48, 537)]  # icon on the right of the bubble first
+    assert taps(actions) == [cfg.point("skills_button")]  # "แตะวิชายุทธ์" -> the Skills button
     assert any(isinstance(a, Wait) for a in actions)
 
 
-def test_if_the_bubble_stays_the_other_side_is_tried_next():
+def test_unknown_guide_bubble_is_never_guessed_it_halts_with_a_picture():
     p, _, _ = make_quest()
-    assert taps(p.decide(guide_snap())) == [(1478, 537)]
-    assert taps(p.decide(guide_snap())) == [(1349 - 81 - 38, 537)]  # then the left side
-    assert taps(p.decide(guide_snap())) == [(1478, 537)]
+    actions = p.decide(guide_snap(known=False))
+    assert any(isinstance(a, Halt) for a in actions)
+    assert any(isinstance(a, Capture) for a in actions)
+    assert not taps(actions)
 
 
 def test_other_modes_ignore_the_guide_bubble():
     p, _, _ = make()
     assert p.decide(guide_snap()) == []
+    assert p.decide(guide_snap(known=False)) == []
 
 
 def test_guide_bubble_that_never_goes_away_halts_instead_of_looping():
@@ -377,3 +380,46 @@ def test_guide_repeat_counter_resets_when_something_else_shows():
         p.decide(guide_snap())
     p.decide(snap(State.FARMING))
     assert not any(isinstance(a, Halt) for a in p.decide(guide_snap()))
+
+
+@pytest.mark.parametrize("maker", [make, make_quest])
+def test_quit_dialog_always_answers_keep_playing_never_exit(maker):
+    p, cfg, _ = maker()
+    for _ in range(3):
+        actions = p.decide(snap(State.QUIT_CONFIRM))
+        assert taps(actions) == [cfg.point("quit_cancel")]
+    assert cfg.point("quit_cancel") != (945, 618)  # that is the "ออกจากเกม" button on the right
+
+
+# ---- unknown screens: stop and let a human look (default) ----------------------------------
+
+def test_default_policy_for_unknown_screens_is_to_halt():
+    assert BotConfig(ldplayer_path=r"D:\LD", mode="level").on_unknown == "halt"
+
+
+def test_unknown_screen_halts_with_a_picture_after_it_persists_and_never_presses_back():
+    p, _, clock = make(unknown_halt_s=8)
+    first = p.decide(snap(State.UNKNOWN))
+    assert kinds(first) == ["Capture"] and not any(isinstance(a, Back) for a in first)
+    clock.t = 5
+    assert p.decide(snap(State.UNKNOWN)) == []  # transitions flicker: not yet
+    clock.t = 9
+    actions = p.decide(snap(State.UNKNOWN))
+    assert any(isinstance(a, Halt) for a in actions) and any(isinstance(a, Capture) for a in actions)
+    assert not any(isinstance(a, (Back, StopApp, StartApp)) for a in actions)
+
+
+def test_short_unknown_flicker_does_not_halt():
+    p, _, clock = make(unknown_halt_s=8)
+    p.decide(snap(State.UNKNOWN))
+    clock.t = 3
+    p.decide(snap(State.FARMING))
+    clock.t = 20
+    assert not any(isinstance(a, Halt) for a in p.decide(snap(State.UNKNOWN)))
+
+
+def test_recover_mode_never_halts_on_unknown_screens():
+    p, _, clock = make(on_unknown="recover", unknown_halt_s=8)
+    p.decide(snap(State.UNKNOWN))
+    clock.t = 15
+    assert not any(isinstance(a, Halt) for a in p.decide(snap(State.UNKNOWN)))

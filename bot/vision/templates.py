@@ -53,6 +53,8 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     # the "ท้าทาย" row sits on the 3D scene -> white-text mask (self 1.00 vs others <= 0.40)
     "jigsaw_instruction": TemplateSpec(0.8, (350, 10, 1250, 110), "yellow"),
     "tap_to_continue_text": TemplateSpec(0.8, (400, 620, 1200, 760), "white"),
+    # the bubble breathes (size/text shift): hits 0.69-1.00 vs <= 0.27 elsewhere
+    "guide_skills_text": TemplateSpec(0.6, (1200, 480, 1500, 600), "white"),
     "event_popup_close": TemplateSpec(0.8, (1300, 60, 1560, 220), "white"),
     "boss_challenge_row": TemplateSpec(0.8, (1100, 560, 1500, 730), "white"),
 }

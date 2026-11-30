@@ -21,6 +21,8 @@ DEFAULT_POINTS: dict[str, tuple[int, int]] = {
     "boss_accept": (1245, 620),          # "ท้าทาย" on the boss prompt
     "boss_cancel": (1245, 690),          # "ยกเลิก" on the boss prompt
     "tap_continue": (800, 450),          # centre of the screen on "แตะหน้าจอเพื่อดำเนินการต่อ"
+    "skills_button": (1553, 540),        # "วิชายุทธ์" in the right-hand menu (guide: "แตะวิชายุทธ์")
+    "quit_cancel": (653, 618),           # "เล่นต่อ" on "ยืนยันออกจากเกมหรือไม่?" (never the right one)
     "event_popup_close": (1455, 140),    # white X on promo/event banners (not their "ไป" button)
     "mount_choice": (800, 770),          # "เลือกมันเลยละกัน" (game's own pick) on the mount screen
 }

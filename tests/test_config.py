@@ -154,3 +154,12 @@ def test_guide_max_repeats_default_and_validation(tmp_path):
     assert load_config(write(tmp_path, MINIMAL)).guide_max_repeats == 12
     with pytest.raises(ConfigError, match="guide_max_repeats"):
         load_config(write(tmp_path, MINIMAL + "    guide_max_repeats: 0\n"))
+
+
+def test_on_unknown_setting(tmp_path):
+    assert load_config(write(tmp_path, MINIMAL)).on_unknown == "halt"
+    assert load_config(write(tmp_path, MINIMAL + "    on_unknown: recover\n")).on_unknown == "recover"
+    with pytest.raises(ConfigError, match="on_unknown"):
+        load_config(write(tmp_path, MINIMAL + "    on_unknown: ignore\n"))
+    with pytest.raises(ConfigError, match="unknown_halt_s"):
+        load_config(write(tmp_path, MINIMAL + "    unknown_halt_s: 0\n"))

@@ -41,6 +41,8 @@ class BotConfig:
     max_deaths_in_window: int = 3
     hp_low_ratio: float = 0.3
     reference_resolution: tuple[int, int] = (1600, 900)
+    on_unknown: str = "halt"  # "halt" = stop for a human to look (dev); "recover" = Back/restart
+    unknown_halt_s: float = 8.0  # unknown screen this long -> halt (skips screen-change flicker)
     unknown_back_s: float = 20.0  # unknown screen this long -> press Back
     unknown_restart_s: float = 90.0  # ... this long -> restart the game
     map_open_max_s: float = 15.0  # map window left open this long -> close it
@@ -92,7 +94,8 @@ def load_config(path: str | Path) -> BotConfig:
         raise ConfigError("missing required key: ldplayer_path")
 
     values = dict(raw)
-    str_keys = ("ldplayer_path", "mode", "adb_path", "package", "activity", "revive_mode")
+    str_keys = ("ldplayer_path", "mode", "adb_path", "package", "activity", "revive_mode",
+                "on_unknown")
     for key in str_keys:
         if key in values:
             _check_type(key, values[key], str)
@@ -103,7 +106,7 @@ def load_config(path: str | Path) -> BotConfig:
             _check_type(key, values[key], int)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
                 "adb_timeout_s", "boot_timeout_s", "unknown_back_s", "unknown_restart_s",
-                "map_open_max_s", "quest_tap_interval_s"):
+                "map_open_max_s", "quest_tap_interval_s", "unknown_halt_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -141,7 +144,10 @@ def load_config(path: str | Path) -> BotConfig:
                 "max_deaths_in_window", "adb_timeout_s", "boot_timeout_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
-    for key in ("unknown_back_s", "unknown_restart_s", "map_open_max_s", "quest_tap_interval_s"):
+    if cfg.on_unknown not in ("halt", "recover"):
+        raise ConfigError(f"on_unknown: must be 'halt' or 'recover', got {cfg.on_unknown!r}")
+    for key in ("unknown_back_s", "unknown_restart_s", "map_open_max_s", "quest_tap_interval_s",
+                "unknown_halt_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.unknown_restart_s <= cfg.unknown_back_s:

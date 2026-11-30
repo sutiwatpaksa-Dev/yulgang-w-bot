@@ -57,6 +57,9 @@ TRUTH = {
     "event_popup_close": ({"event1"}, None),
     "tap_to_continue_text": ({"tap1"}, None),
     "jigsaw_instruction": ({"jigsaw1"}, None),
+    "quit_confirm_text": ({"quit1"}, None),
+    # text of the pink guide bubble "แตะวิชายุทธ์" (white-text mask)
+    "guide_skills_text": ({"s3", "skill0", "guide2", "quit1"}, None),
     "menu_back_arrow": ({"menu1", "jigsaw1"}, None),  # character-select's arrow differs (0.67), no clash
     # same art as the login background, so it is also present in the login frame
     "loading_gate_art": ({"load1", "r3"}, None),

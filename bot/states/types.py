@@ -25,6 +25,7 @@ class State(Enum):
     TAP_TO_CONTINUE = auto()  # "แตะหน้าจอเพื่อดำเนินการต่อ" reward scene: tap anywhere
     MENU_SCREEN = auto()    # a full-screen menu (character, bag...) that opened by itself: Back
     EVENT_POPUP = auto()    # promo/event banner drawn over the HUD (close with its X)
+    QUIT_CONFIRM = auto()   # "ยืนยันออกจากเกมหรือไม่?": a Back press on the main screen opens it
     MOUNT_CHOICE = auto()   # free 30-min trial mount pick: tap the game's own "choose for me"
     CHOICE_REQUIRED = auto()  # permanent choice (e.g. faction): the bot never decides it
     FARMING = auto()        # plain HUD, nothing blocking

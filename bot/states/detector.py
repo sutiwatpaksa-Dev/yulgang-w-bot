@@ -15,6 +15,8 @@ PRIORITY: list[tuple[str, State]] = [
     ("revive_title", State.DEAD),
     # A permanent choice outranks every dismissable screen so nothing ever taps through it.
     ("faction_choice", State.CHOICE_REQUIRED),
+    # Opened by Back on the main screen; sits over everything, so it must be answered first.
+    ("quit_confirm_text", State.QUIT_CONFIRM),
     ("mount_choice_button", State.MOUNT_CHOICE),
     ("jigsaw_instruction", State.JIGSAW),
     # The game's "continuous mode" dims everything (popups included) and is the screen a long
@@ -40,6 +42,9 @@ PRIORITY: list[tuple[str, State]] = [
     ("menu_back_arrow", State.MENU_SCREEN),
 ]
 GUIDE = "guide_bubble"
+# Bubble texts the bot knows how to act on (see Policy.GUIDE_TARGETS). The pink bubble only
+# *names* the button to press; it is not tappable and its text changes per tutorial step.
+GUIDE_TEXTS = ("guide_skills_text",)
 HUD_TEMPLATE = "hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
@@ -61,6 +66,11 @@ class Detector:
             m = self._guide_finder(frame) if name == GUIDE else self._lib.find(frame, name)
             if m is not None:
                 matches[name] = m
+                if state is State.GUIDE_HINT:
+                    for text in GUIDE_TEXTS:
+                        tm = self._lib.find(frame, text)
+                        if tm is not None:
+                            matches[text] = tm
                 # No HP/MP here: a dialog covers the HUD (and the HUD is red-tinted when dead).
                 return Snapshot(state, app=current_app, matches=matches)
 
