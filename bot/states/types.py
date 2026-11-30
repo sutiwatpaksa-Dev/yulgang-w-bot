@@ -1,0 +1,77 @@
+"""Shared types for the state machine: states, the per-frame Snapshot, and Actions."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum, auto
+
+from bot.vision.templates import Match
+
+
+class State(Enum):
+    NOT_RUNNING = auto()    # game app is not in the foreground
+    ANNOUNCEMENT = auto()   # "ประกาศ" box after launch
+    LOGIN_ENTER = auto()    # login screen with the enter-game button
+    CHAR_SELECT = auto()    # character-select screen
+    DEAD = auto()           # "ตัวเลือกคืนชีพ" dialog
+    POPUP_QUICKUSE = auto()  # "ใช้ด่วน" popup
+    MAP_OPEN = auto()       # world-map window
+    CUTSCENE = auto()       # story scene with the skip button
+    AUTO_MODE = auto()      # game's own "continuous mode" (dimmed screen + EXP/min): healthy
+    LOADING = auto()        # flat-colour screen: scene load / fade
+    FARMING = auto()        # plain HUD, nothing blocking
+    DISCONNECTED = auto()   # not detectable yet (screen never seen)
+    CHALLENGE = auto()      # puzzle / human check, not detectable yet (never solved by the bot)
+    STALLED = auto()        # farming but nothing changes (decided by the brain, not the detector)
+    UNKNOWN = auto()
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    state: State
+    app: str | None = None
+    hp: float | None = None
+    mp: float | None = None
+    matches: dict[str, Match] = field(default_factory=dict)
+
+
+# ---- actions: what the policy asks the executor to do --------------------------
+
+@dataclass(frozen=True)
+class Tap:
+    x: int
+    y: int
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class Back:
+    pass
+
+
+@dataclass(frozen=True)
+class StartApp:
+    pass
+
+
+@dataclass(frozen=True)
+class StopApp:
+    pass
+
+
+@dataclass(frozen=True)
+class Wait:
+    seconds: float
+
+
+@dataclass(frozen=True)
+class Capture:
+    reason: str
+
+
+@dataclass(frozen=True)
+class Halt:
+    """Stop the bot and tell the user (e.g. death loop, human-check challenge)."""
+    reason: str
+
+
+Action = Tap | Back | StartApp | StopApp | Wait | Capture | Halt

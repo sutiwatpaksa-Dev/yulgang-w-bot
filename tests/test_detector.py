@@ -1,0 +1,125 @@
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from bot.states.detector import Detector
+from bot.states.types import State
+from bot.vision.bars import BARS
+from bot.vision.templates import Match, TemplateLibrary
+
+PKG = "com.efun.aerxjhw.sea.ld"
+
+
+class FakeLibrary:
+    def __init__(self, present=()):
+        self.present = set(present)
+
+    def find(self, frame, name, threshold=None):
+        return Match(100, 100, 0.99) if name in self.present else None
+
+
+def blank():
+    return np.full((900, 1600, 3), (30, 40, 30), np.uint8)
+
+
+def detect(present, app=PKG, frame=None):
+    return Detector(FakeLibrary(present), PKG).detect(blank() if frame is None else frame, app)
+
+
+@pytest.mark.parametrize("present,expected", [
+    ({"revive_title"}, State.DEAD),
+    ({"announcement_title"}, State.ANNOUNCEMENT),
+    ({"login_icons"}, State.LOGIN_ENTER),
+    ({"char_select_header"}, State.CHAR_SELECT),
+    ({"quick_use_title"}, State.POPUP_QUICKUSE),
+    ({"map_globe"}, State.MAP_OPEN),
+    ({"cutscene_skip"}, State.CUTSCENE),
+    ({"auto_mode_title"}, State.AUTO_MODE),
+    ({"hud_caret"}, State.FARMING),
+])
+def test_single_template_maps_to_state(present, expected):
+    assert detect(present).state is expected
+
+
+@pytest.mark.parametrize("present,expected", [
+    # the death dialog sits on top of everything else
+    ({"revive_title", "quick_use_title", "hud_caret", "map_globe"}, State.DEAD),
+    # announcement is drawn over the login screen, so login icons are also visible
+    ({"announcement_title", "login_icons"}, State.ANNOUNCEMENT),
+    # a popup hides the fact that the HUD is visible behind it
+    ({"quick_use_title", "hud_caret"}, State.POPUP_QUICKUSE),
+    ({"map_globe", "hud_caret"}, State.MAP_OPEN),
+    ({"cutscene_skip", "hud_caret"}, State.CUTSCENE),
+    # "continuous mode" dims the whole HUD and sits over popups; it must not be tapped away
+    ({"auto_mode_title", "quick_use_title", "hud_caret"}, State.AUTO_MODE),
+    ({"revive_title", "auto_mode_title"}, State.DEAD),
+])
+def test_priority_when_several_templates_match(present, expected):
+    assert detect(present).state is expected
+
+
+def test_uniform_frame_is_loading_not_unknown():
+    assert detect(set()).state is State.LOADING  # blank() is a flat colour
+
+
+def test_textured_frame_without_known_templates_is_unknown():
+    rng = np.random.default_rng(3)
+    noisy = rng.integers(0, 255, (900, 1600, 3), dtype=np.uint8)
+    assert detect(set(), frame=noisy).state is State.UNKNOWN
+
+
+def test_other_app_in_foreground_means_not_running():
+    snap = detect({"hud_caret"}, app="com.ldmnq.launcher3")
+    assert snap.state is State.NOT_RUNNING
+    assert snap.app == "com.ldmnq.launcher3"
+
+
+def test_unknown_focus_falls_back_to_what_the_screen_shows():
+    # focus can be momentarily null during transitions; do not restart the game for that
+    assert detect({"hud_caret"}, app=None).state is State.FARMING
+
+
+def test_bars_are_read_only_when_hud_is_meaningful():
+    frame = blank()
+    b = BARS["hp"]
+    frame[b.y0:b.y1 + 1, b.x0:b.x0 + 122] = (55, 55, 185)  # ~50% hp
+    snap = detect({"hud_caret"}, frame=frame)
+    assert snap.hp == pytest.approx(0.5, abs=0.02)
+    assert snap.mp == pytest.approx(0.0, abs=0.02)
+    dead = detect({"revive_title", "hud_caret"}, frame=frame)
+    assert dead.hp is None and dead.mp is None  # HUD is red-tinted while dead
+
+
+def test_matches_are_exposed_for_handlers():
+    snap = detect({"quick_use_title"})
+    assert snap.matches["quick_use_title"].x == 100
+
+
+# ---- real frames (local only) ---------------------------------------------------
+
+ROOT = Path(__file__).resolve().parent.parent
+FRAMES = ROOT / "tests" / "frames"
+
+EXPECTED_STATE = {
+    "r2": State.ANNOUNCEMENT, "r3": State.LOGIN_ENTER, "r4": State.CHAR_SELECT,
+    "r5": State.DEAD, "dead1": State.DEAD, "m2": State.DEAD,
+    "r6": State.POPUP_QUICKUSE, "s5": State.POPUP_QUICKUSE, "s6": State.POPUP_QUICKUSE,
+    "g3": State.FARMING,
+    "m1": State.MAP_OPEN, "w2": State.MAP_OPEN, "g1": State.MAP_OPEN,
+    "now": State.CUTSCENE, "now2": State.CUTSCENE, "pz1": State.CUTSCENE,
+    "white": State.LOADING, "flat2": State.LOADING,
+    "auto1": State.AUTO_MODE, "cut2": State.CUTSCENE,
+}
+
+
+@pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not present locally")
+@pytest.mark.parametrize("name", sorted(EXPECTED_STATE))
+def test_real_frame_state(name):
+    path = FRAMES / f"{name}.png"
+    if not path.exists():
+        pytest.skip(f"frame {name} missing")
+    frame = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
+    det = Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG)
+    assert det.detect(frame, PKG).state is EXPECTED_STATE[name]

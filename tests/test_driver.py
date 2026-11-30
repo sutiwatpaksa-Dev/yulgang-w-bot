@@ -213,3 +213,9 @@ def test_driver_never_uses_svc_network_commands():
     drv.screencap()
     drv.start_app()
     assert not any("svc" in part for call in runner.calls for part in call)
+
+
+def test_key_event_sends_android_keycode_to_serial():
+    drv, runner, _ = make(lambda a: ok())
+    drv.key_event(4)
+    assert runner.calls == [["ADB", "-s", SERIAL, "shell", "input", "keyevent", "4"]]

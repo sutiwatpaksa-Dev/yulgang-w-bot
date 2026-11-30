@@ -1,0 +1,231 @@
+import pytest
+
+from bot.config import BotConfig
+from bot.states.policy import Policy
+from bot.states.types import (Back, Capture, Halt, Snapshot, StartApp, State, StopApp, Tap,
+                              Wait)
+
+
+class Clock:
+    def __init__(self, t=0.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def make(**kw):
+    cfg = BotConfig(ldplayer_path=r"D:\LD", mode="level", **kw)
+    clock = Clock()
+    return Policy(cfg, clock), cfg, clock
+
+
+def snap(state):
+    return Snapshot(state)
+
+
+def taps(actions):
+    return [(a.x, a.y) for a in actions if isinstance(a, Tap)]
+
+
+def kinds(actions):
+    return [type(a).__name__ for a in actions]
+
+
+# ---- simple one-action states ------------------------------------------------------
+
+@pytest.mark.parametrize("state,point", [
+    (State.ANNOUNCEMENT, "announcement_close"),
+    (State.LOGIN_ENTER, "enter_game"),
+    (State.CHAR_SELECT, "char_enter"),
+    (State.POPUP_QUICKUSE, "quickuse_close"),
+    (State.CUTSCENE, "cutscene_skip"),
+])
+def test_blocking_screens_are_dismissed_with_their_button(state, point):
+    p, cfg, _ = make()
+    actions = p.decide(snap(state))
+    assert taps(actions) == [cfg.point(point)]
+    assert any(isinstance(a, Wait) for a in actions)  # give the UI time to react
+
+
+def test_config_point_override_is_used():
+    p, cfg, _ = make(points={"announcement_close": (1, 2)})
+    assert taps(p.decide(snap(State.ANNOUNCEMENT))) == [(1, 2)]
+
+
+def test_not_running_starts_the_game_and_waits():
+    p, _, _ = make()
+    actions = p.decide(snap(State.NOT_RUNNING))
+    assert isinstance(actions[0], StartApp)
+    assert isinstance(actions[1], Wait) and actions[1].seconds >= 10
+
+
+def test_farming_needs_no_action():
+    p, _, _ = make()
+    assert p.decide(snap(State.FARMING)) == []
+
+
+# ---- death handling -------------------------------------------------------------------
+
+@pytest.mark.parametrize("mode", ["revive_spawn", "revive_in_place", "revive_in_place_free"])
+def test_dead_taps_the_configured_revive_option(mode):
+    p, cfg, _ = make(revive_mode=mode)
+    assert taps(p.decide(snap(State.DEAD))) == [cfg.point(mode)]
+
+
+def test_default_revive_is_free_spawn_option():
+    p, cfg, _ = make()
+    assert taps(p.decide(snap(State.DEAD))) == [cfg.point("revive_spawn")]
+
+
+def test_one_death_is_counted_once_even_if_dialog_stays_for_several_polls():
+    p, _, clock = make(max_deaths_in_window=1)
+    for _ in range(5):  # dialog still visible on several polls
+        actions = p.decide(snap(State.DEAD))
+        assert not any(isinstance(a, Halt) for a in actions)
+        clock.t += 1
+    assert p.deaths_in_window == 1
+
+
+def test_death_loop_halts_after_more_than_max_deaths_in_window():
+    p, cfg, clock = make(max_deaths_in_window=3, death_window_s=600)
+    for i in range(3):  # three deaths, each separated by farming
+        assert not any(isinstance(a, Halt) for a in p.decide(snap(State.DEAD)))
+        p.decide(snap(State.FARMING))
+        clock.t += 100
+    actions = p.decide(snap(State.DEAD))  # fourth death inside the window
+    assert any(isinstance(a, Halt) for a in actions)
+    assert any(isinstance(a, Capture) for a in actions)
+    assert not taps(actions)  # does not keep reviving into the loop
+
+
+def test_old_deaths_fall_out_of_the_window():
+    p, _, clock = make(max_deaths_in_window=2, death_window_s=300)
+    for _ in range(2):
+        p.decide(snap(State.DEAD))
+        p.decide(snap(State.FARMING))
+        clock.t += 400  # each death older than the window by the next one
+    assert not any(isinstance(a, Halt) for a in p.decide(snap(State.DEAD)))
+    assert p.deaths_in_window == 1
+
+
+# ---- map window ------------------------------------------------------------------------
+
+def test_map_left_open_too_long_is_closed():
+    p, cfg, clock = make(map_open_max_s=15)
+    assert p.decide(snap(State.MAP_OPEN)) == []
+    clock.t = 10
+    assert p.decide(snap(State.MAP_OPEN)) == []
+    clock.t = 16
+    assert taps(p.decide(snap(State.MAP_OPEN))) == [cfg.point("map_close")]
+
+
+def test_map_timer_resets_when_map_closes():
+    p, _, clock = make(map_open_max_s=15)
+    p.decide(snap(State.MAP_OPEN))
+    clock.t = 10
+    p.decide(snap(State.FARMING))
+    clock.t = 20
+    assert p.decide(snap(State.MAP_OPEN)) == []  # a fresh opening, not 20 s old
+
+
+# ---- unknown screens escalate ------------------------------------------------------------
+
+def test_unknown_captures_then_backs_out_then_restarts():
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    first = p.decide(snap(State.UNKNOWN))
+    assert kinds(first) == ["Capture"]  # keep a picture of the unfamiliar screen
+    clock.t = 10
+    assert p.decide(snap(State.UNKNOWN)) == []
+    clock.t = 21
+    assert isinstance(p.decide(snap(State.UNKNOWN))[0], Back)
+    clock.t = 30
+    assert p.decide(snap(State.UNKNOWN)) == []  # Back only once per episode
+    clock.t = 91
+    restart = p.decide(snap(State.UNKNOWN))
+    assert kinds(restart)[:4] == ["Capture", "StopApp", "Wait", "StartApp"]
+
+
+def test_unknown_episode_resets_after_a_known_screen():
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    p.decide(snap(State.UNKNOWN))
+    clock.t = 15
+    p.decide(snap(State.FARMING))
+    clock.t = 70
+    # a new episode (Capture); had it continued the old one it would be past the Back threshold
+    assert kinds(p.decide(snap(State.UNKNOWN))) == ["Capture"]
+
+
+def test_after_restart_next_unknown_starts_a_new_episode():
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    p.decide(snap(State.UNKNOWN))
+    clock.t = 95
+    p.decide(snap(State.UNKNOWN))  # restart
+    clock.t = 96
+    assert kinds(p.decide(snap(State.UNKNOWN))) == ["Capture"]
+
+
+# ---- states we cannot detect yet but must handle safely -----------------------------------------
+
+def test_disconnected_captures_and_restarts_the_game():
+    p, _, _ = make()
+    assert kinds(p.decide(snap(State.DISCONNECTED)))[:4] == [
+        "Capture", "StopApp", "Wait", "StartApp"]
+
+
+def test_challenge_never_taps_it_halts_and_keeps_a_picture():
+    p, _, _ = make()
+    actions = p.decide(snap(State.CHALLENGE))
+    assert any(isinstance(a, Halt) for a in actions)
+    assert any(isinstance(a, Capture) for a in actions)
+    assert not taps(actions)
+
+
+# ---- game's own "continuous mode" screen and loading screens ---------------------------------
+
+def test_auto_mode_is_healthy_farming_and_is_never_tapped_or_backed_out_of():
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    for t in (0, 30, 60, 500):
+        clock.t = t
+        assert p.decide(snap(State.AUTO_MODE)) == []
+
+
+def test_auto_mode_ends_an_unknown_episode():
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    p.decide(snap(State.UNKNOWN))
+    clock.t = 15
+    p.decide(snap(State.AUTO_MODE))
+    clock.t = 30  # would have been past the Back threshold if the episode had continued
+    assert not any(isinstance(a, Back) for a in p.decide(snap(State.UNKNOWN)))
+
+
+def test_loading_waits_quietly_then_restarts_if_it_never_ends():
+    p, _, clock = make(unknown_back_s=20, unknown_restart_s=90)
+    assert p.decide(snap(State.LOADING)) == []
+    clock.t = 40  # never presses Back or captures during a normal load
+    assert p.decide(snap(State.LOADING)) == []
+    clock.t = 91
+    actions = p.decide(snap(State.LOADING))
+    assert kinds(actions)[:4] == ["Capture", "StopApp", "Wait", "StartApp"]
+
+
+def test_loading_timer_resets_when_a_real_screen_appears():
+    p, _, clock = make(unknown_restart_s=90)
+    p.decide(snap(State.LOADING))
+    clock.t = 60
+    p.decide(snap(State.FARMING))
+    clock.t = 100
+    assert p.decide(snap(State.LOADING)) == []  # a new load, not 100 s old
+
+
+def test_unknown_captures_are_rate_limited():
+    p, _, clock = make()
+    assert kinds(p.decide(snap(State.UNKNOWN))) == ["Capture"]
+    clock.t = 5
+    p.decide(snap(State.FARMING))
+    clock.t = 10
+    assert p.decide(snap(State.UNKNOWN)) == []  # within the cooldown: no second picture
+    clock.t = 20
+    p.decide(snap(State.FARMING))
+    clock.t = 100
+    assert kinds(p.decide(snap(State.UNKNOWN))) == ["Capture"]  # cooldown over

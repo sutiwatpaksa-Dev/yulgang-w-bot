@@ -1,4 +1,10 @@
-"""Template matching (D13): find known UI pieces (dialogs, buttons) in a frame."""
+"""Template matching (D13): find known UI pieces (dialogs, buttons) in a frame.
+
+Most templates are matched as plain images. Pieces drawn over the moving 3D scene (the
+cutscene "skip" button, the dimmed "continuous mode" title) change background every time,
+so those are matched on a colour mask of just their glyphs (`pre`), inside a search region
+(`roi`) that also makes matching cheaper.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,40 +25,88 @@ class Match:
     score: float
 
 
-def match_template(frame: np.ndarray, template: np.ndarray,
-                   threshold: float = DEFAULT_THRESHOLD) -> Match | None:
-    """Best match of `template` in `frame`, or None if below `threshold`."""
-    frame = normalize_frame(frame)
+def _yellow(img: np.ndarray) -> np.ndarray:
+    return cv2.inRange(cv2.cvtColor(img, cv2.COLOR_BGR2HSV), (15, 80, 150), (35, 255, 255))
+
+
+def _white(img: np.ndarray) -> np.ndarray:
+    return cv2.inRange(img, (200, 200, 200), (255, 255, 255))
+
+
+PREPROCESS = {"none": lambda img: img, "yellow": _yellow, "white": _white}
+
+
+@dataclass(frozen=True)
+class TemplateSpec:
+    threshold: float = DEFAULT_THRESHOLD
+    roi: tuple[int, int, int, int] | None = None  # (x0, y0, x1, y1) in reference coordinates
+    pre: str = "none"  # key of PREPROCESS
+
+
+# Chosen from real frames with a wide gap between hits and the best false positive
+# (cutscene_skip: hits 0.98-1.00 vs <= 0.34; auto_mode_title: 1.00 vs <= 0.18).
+TEMPLATE_SPECS: dict[str, TemplateSpec] = {
+    "cutscene_skip": TemplateSpec(0.8, (1400, 0, 1600, 120), "yellow"),
+    "auto_mode_title": TemplateSpec(0.8, (400, 340, 1200, 460), "white"),
+}
+
+
+def _best(image: np.ndarray, template: np.ndarray, threshold: float,
+          offset: tuple[int, int] = (0, 0)) -> Match | None:
     th, tw = template.shape[:2]
-    if th > frame.shape[0] or tw > frame.shape[1]:
+    if th > image.shape[0] or tw > image.shape[1]:
         return None
-    result = cv2.matchTemplate(frame, template, cv2.TM_CCOEFF_NORMED)
+    result = cv2.matchTemplate(image, template, cv2.TM_CCOEFF_NORMED)
     _, best, _, loc = cv2.minMaxLoc(result)
     if not np.isfinite(best) or best < threshold:
         return None
-    return Match(loc[0] + tw // 2, loc[1] + th // 2, float(best))
+    return Match(offset[0] + loc[0] + tw // 2, offset[1] + loc[1] + th // 2, float(best))
+
+
+def match_template(frame: np.ndarray, template: np.ndarray,
+                   threshold: float = DEFAULT_THRESHOLD) -> Match | None:
+    """Best match of `template` in `frame`, or None if below `threshold`."""
+    return _best(normalize_frame(frame), template, threshold)
 
 
 class TemplateLibrary:
     """Loads every `<name>.png` in a directory; look templates up by name."""
 
-    def __init__(self, directory: str | Path):
+    def __init__(self, directory: str | Path, specs: dict[str, TemplateSpec] | None = None):
+        self._specs = TEMPLATE_SPECS if specs is None else specs
         self._templates: dict[str, np.ndarray] = {}
         for p in sorted(Path(directory).glob("*.png")):
             # np.fromfile + imdecode so non-ASCII Windows paths work
             img = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
             if img is None:
                 raise ValueError(f"cannot decode template: {p}")
-            self._templates[p.stem] = img
+            spec = self._spec(p.stem)
+            self._templates[p.stem] = PREPROCESS[spec.pre](img)
+
+    def _spec(self, name: str) -> TemplateSpec:
+        spec = self._specs.get(name, TemplateSpec())
+        if spec.pre not in PREPROCESS:
+            raise ValueError(f"unknown preprocess {spec.pre!r} for template {name!r} "
+                             f"(have {sorted(PREPROCESS)})")
+        return spec
 
     @property
     def names(self) -> list[str]:
         return sorted(self._templates)
 
     def find(self, frame: np.ndarray, name: str,
-             threshold: float = DEFAULT_THRESHOLD) -> Match | None:
+             threshold: float | None = None) -> Match | None:
         try:
             template = self._templates[name]
         except KeyError:
             raise KeyError(f"unknown template: {name!r} (have {self.names})") from None
-        return match_template(frame, template, threshold)
+        spec = self._spec(name)
+        limit = spec.threshold if threshold is None else threshold
+        frame = normalize_frame(frame)
+        x0 = y0 = 0
+        if spec.roi is not None:
+            h, w = frame.shape[:2]
+            x0, y0 = max(0, spec.roi[0]), max(0, spec.roi[1])
+            x1, y1 = min(w, spec.roi[2]), min(h, spec.roi[3])
+            frame = frame[y0:y1, x0:x1]
+        return _best(PREPROCESS[spec.pre](frame), template, limit, (x0, y0))

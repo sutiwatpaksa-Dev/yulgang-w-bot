@@ -6,11 +6,13 @@ No account names, passwords or tokens belong in this file.
 from __future__ import annotations
 
 import ntpath
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from bot.ui_points import DEFAULT_POINTS
 
 MODES = ("monster", "level", "quest")
 REVIVE_MODES = ("revive_spawn", "revive_in_place", "revive_in_place_free")
@@ -39,10 +41,18 @@ class BotConfig:
     max_deaths_in_window: int = 3
     hp_low_ratio: float = 0.3
     reference_resolution: tuple[int, int] = (1600, 900)
+    unknown_back_s: float = 20.0  # unknown screen this long -> press Back
+    unknown_restart_s: float = 90.0  # ... this long -> restart the game
+    map_open_max_s: float = 15.0  # map window left open this long -> close it
+    points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
     def serial(self) -> str:
         return f"127.0.0.1:{self.adb_port}"
+
+    def point(self, name: str) -> tuple[int, int]:
+        """Tap point by name: config override if present, else the built-in default."""
+        return tuple(self.points.get(name, DEFAULT_POINTS[name]))  # type: ignore[return-value]
 
 
 def _is_number(v: Any) -> bool:
@@ -90,7 +100,8 @@ def load_config(path: str | Path) -> BotConfig:
         if key in values:
             _check_type(key, values[key], int)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
-                "adb_timeout_s", "boot_timeout_s"):
+                "adb_timeout_s", "boot_timeout_s", "unknown_back_s", "unknown_restart_s",
+                "map_open_max_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -101,6 +112,20 @@ def load_config(path: str | Path) -> BotConfig:
                 and all(isinstance(n, int) and n > 0 for n in res)):
             raise ConfigError("reference_resolution: expected [width, height] positive ints")
         values["reference_resolution"] = (res[0], res[1])
+
+    if "points" in values:
+        pts = values["points"]
+        if not isinstance(pts, dict):
+            raise ConfigError("points: expected a mapping of name: [x, y]")
+        clean = {}
+        for name, xy in pts.items():
+            if name not in DEFAULT_POINTS:
+                raise ConfigError(f"points: unknown point {name!r} (known: {sorted(DEFAULT_POINTS)})")
+            if not (isinstance(xy, (list, tuple)) and len(xy) == 2
+                    and all(isinstance(n, int) and not isinstance(n, bool) for n in xy)):
+                raise ConfigError(f"points: {name} must be [x, y] integers")
+            clean[name] = (xy[0], xy[1])
+        values["points"] = clean
 
     cfg = BotConfig(**values)
 
@@ -114,6 +139,11 @@ def load_config(path: str | Path) -> BotConfig:
                 "max_deaths_in_window", "adb_timeout_s", "boot_timeout_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
+    for key in ("unknown_back_s", "unknown_restart_s", "map_open_max_s"):
+        if getattr(cfg, key) <= 0:
+            raise ConfigError(f"{key}: must be > 0")
+    if cfg.unknown_restart_s <= cfg.unknown_back_s:
+        raise ConfigError("unknown_restart_s: must be greater than unknown_back_s")
     if cfg.ldplayer_index < 0:
         raise ConfigError("ldplayer_index: must be >= 0")
     if not 0 < cfg.hp_low_ratio < 1:

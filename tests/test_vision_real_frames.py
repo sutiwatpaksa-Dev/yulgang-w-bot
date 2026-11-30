@@ -40,6 +40,15 @@ TRUTH = {
     "map_globe": (
         {"m1", "g1", "w2"},
         {"r2", "r3", "r4", "r5", "r6", "s5", "s6", "g3", "d1", "dead1", "now", "now2"}),
+    # drawn over a changing 3D scene -> matched on a colour mask (see TEMPLATE_SPECS)
+    "cutscene_skip": (
+        {"now", "now2", "pz1", "cut2"},
+        {"r2", "r3", "r4", "r5", "r6", "s3", "s4", "s5", "s6", "g1", "g3", "m1", "w2", "d1",
+         "dead1", "white", "auto1", "flat2"}),
+    "auto_mode_title": (
+        {"auto1"},
+        {"r2", "r3", "r4", "r5", "r6", "s3", "s4", "s5", "s6", "g1", "g3", "m1", "m2", "w2",
+         "d1", "dead1", "white", "flat2", "now", "now2", "pz1", "cut2"}),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows
     "hud_caret": (
         {"r6", "s3", "s4", "s5", "s6", "g3", "d1"},

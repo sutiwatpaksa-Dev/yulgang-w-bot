@@ -1,0 +1,135 @@
+"""Policy: Snapshot -> list of Actions. No I/O, time comes from an injected clock (testable).
+
+Handlers do one small thing and return; the brain re-reads the screen next poll (design §3).
+"""
+from __future__ import annotations
+
+from typing import Callable
+
+from bot.config import BotConfig
+from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, State, StopApp,
+                              Tap, Wait)
+
+GAME_LAUNCH_WAIT_S = 30.0  # cold start (logo, announcement) takes a while
+UNKNOWN_CAPTURE_COOLDOWN_S = 60.0  # at most one "unknown screen" picture per minute
+
+# state -> (button name in ui_points, seconds to wait afterwards)
+_DISMISS: dict[State, tuple[str, float]] = {
+    State.ANNOUNCEMENT: ("announcement_close", 1.5),
+    State.LOGIN_ENTER: ("enter_game", 5.0),
+    State.CHAR_SELECT: ("char_enter", 10.0),
+    State.POPUP_QUICKUSE: ("quickuse_close", 1.0),
+    State.CUTSCENE: ("cutscene_skip", 2.0),
+}
+
+
+class Policy:
+    def __init__(self, cfg: BotConfig, clock: Callable[[], float]):
+        self._cfg = cfg
+        self._clock = clock
+        self._prev: State | None = None
+        self._deaths: list[float] = []
+        self._map_since: float | None = None
+        self._unknown_since: float | None = None
+        self._backed_out = False
+        self._loading_since: float | None = None
+        self._last_unknown_capture: float | None = None
+
+    @property
+    def deaths_in_window(self) -> int:
+        self._prune_deaths(self._clock())
+        return len(self._deaths)
+
+    def decide(self, snap: Snapshot) -> list[Action]:
+        now = self._clock()
+        state = snap.state
+        prev, self._prev = self._prev, state
+        if state is not State.MAP_OPEN:
+            self._map_since = None
+        if state is not State.UNKNOWN:
+            self._unknown_since = None
+            self._backed_out = False
+        if state is not State.LOADING:
+            self._loading_since = None
+
+        if state in _DISMISS:
+            button, wait = _DISMISS[state]
+            return [Tap(*self._cfg.point(button), label=button), Wait(wait)]
+        if state is State.NOT_RUNNING:
+            return [StartApp(), Wait(GAME_LAUNCH_WAIT_S)]
+        if state is State.DEAD:
+            return self._on_dead(now, new_death=prev is not State.DEAD)
+        if state is State.MAP_OPEN:
+            return self._on_map_open(now)
+        if state is State.UNKNOWN:
+            return self._on_unknown(now)
+        if state is State.LOADING:
+            return self._on_loading(now)
+        if state is State.DISCONNECTED:
+            return [Capture("disconnected"), *self._restart_game()]
+        if state is State.CHALLENGE:
+            # Never attempt to solve a human check; stop and let the user do it.
+            return [Capture("challenge"),
+                    Halt("challenge screen detected: solve it manually, then restart the bot")]
+        # FARMING and AUTO_MODE (the game's own continuous mode: healthy, never tap it).
+        # STALLED is handled in the stall/farming work (plan task 7).
+        return []
+
+    # ---- handlers ----------------------------------------------------------------
+
+    def _on_dead(self, now: float, new_death: bool) -> list[Action]:
+        if new_death:  # the dialog stays up for several polls: count each death once
+            self._deaths.append(now)
+        self._prune_deaths(now)
+        if len(self._deaths) > self._cfg.max_deaths_in_window:
+            return [Capture("death_loop"),
+                    Halt(f"death loop: {len(self._deaths)} deaths within "
+                         f"{self._cfg.death_window_s:.0f}s (limit {self._cfg.max_deaths_in_window})")]
+        mode = self._cfg.revive_mode
+        return [Tap(*self._cfg.point(mode), label=mode), Wait(3.0)]
+
+    def _on_map_open(self, now: float) -> list[Action]:
+        if self._map_since is None:
+            self._map_since = now
+            return []
+        if now - self._map_since >= self._cfg.map_open_max_s:
+            self._map_since = now  # retry later if it somehow stays open
+            return [Tap(*self._cfg.point("map_close"), label="map_close"), Wait(1.0)]
+        return []
+
+    def _on_unknown(self, now: float) -> list[Action]:
+        if self._unknown_since is None:
+            self._unknown_since = now
+            self._backed_out = False
+            last = self._last_unknown_capture
+            if last is None or now - last >= UNKNOWN_CAPTURE_COOLDOWN_S:
+                self._last_unknown_capture = now
+                return [Capture("unknown")]  # keep a picture of the unfamiliar screen
+            return []  # rate-limited so a 4 h run cannot flood the disk
+        elapsed = now - self._unknown_since
+        if elapsed >= self._cfg.unknown_restart_s:
+            self._unknown_since = None  # next unknown screen is a new episode
+            self._backed_out = False
+            return [Capture("unknown_restart"), *self._restart_game()]
+        if elapsed >= self._cfg.unknown_back_s and not self._backed_out:
+            self._backed_out = True
+            return [Back(), Wait(2.0)]
+        return []
+
+    def _on_loading(self, now: float) -> list[Action]:
+        """A flat-colour screen is normal for a few seconds; restart only if it never ends."""
+        if self._loading_since is None:
+            self._loading_since = now
+            return []
+        if now - self._loading_since >= self._cfg.unknown_restart_s:
+            self._loading_since = None
+            return [Capture("loading_stuck"), *self._restart_game()]
+        return []
+
+    @staticmethod
+    def _restart_game() -> list[Action]:
+        return [StopApp(), Wait(2.0), StartApp(), Wait(GAME_LAUNCH_WAIT_S)]
+
+    def _prune_deaths(self, now: float) -> None:
+        cutoff = now - self._cfg.death_window_s
+        self._deaths = [t for t in self._deaths if t > cutoff]

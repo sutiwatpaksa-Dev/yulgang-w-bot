@@ -1,0 +1,58 @@
+"""Executor: carries out the policy's Actions through the driver."""
+from __future__ import annotations
+
+import re
+import time
+from pathlib import Path
+from typing import Callable
+
+import cv2
+import numpy as np
+
+from bot.states.types import Action, Back, Capture, Halt, StartApp, StopApp, Tap, Wait
+
+KEYCODE_BACK = 4
+
+
+class Executor:
+    def __init__(self, driver, sleep: Callable[[float], None] = time.sleep,
+                 capture_dir: str | Path = "captures",
+                 clock: Callable[[], float] = time.time):
+        self._driver = driver
+        self._sleep = sleep
+        self._capture_dir = Path(capture_dir)
+        self._clock = clock
+
+    def execute(self, actions: list[Action], frame: np.ndarray) -> str | None:
+        """Run actions in order. Returns the halt reason if a Halt was reached, else None."""
+        for action in actions:
+            if isinstance(action, Tap):
+                self._driver.tap(action.x, action.y)
+            elif isinstance(action, Back):
+                self._driver.key_event(KEYCODE_BACK)
+            elif isinstance(action, StartApp):
+                self._driver.start_app()
+            elif isinstance(action, StopApp):
+                self._driver.stop_app()
+            elif isinstance(action, Wait):
+                self._sleep(action.seconds)
+            elif isinstance(action, Capture):
+                self._capture(frame, action.reason)
+            elif isinstance(action, Halt):
+                return action.reason
+            else:  # pragma: no cover - guards against a new Action type without a handler
+                raise TypeError(f"unhandled action: {action!r}")
+        return None
+
+    def _capture(self, frame: np.ndarray, reason: str) -> Path:
+        """Save the frame to captures/ (git-ignored) so unfamiliar screens can be reviewed."""
+        safe = re.sub(r"[^A-Za-z0-9]+", "_", reason).strip("_")[:40] or "capture"
+        stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(self._clock()))
+        self._capture_dir.mkdir(parents=True, exist_ok=True)
+        path = self._capture_dir / f"{stamp}_{safe}.png"
+        n = 2
+        while path.exists():
+            path = self._capture_dir / f"{stamp}_{safe}_{n}.png"
+            n += 1
+        path.write_bytes(cv2.imencode(".png", frame)[1].tobytes())
+        return path

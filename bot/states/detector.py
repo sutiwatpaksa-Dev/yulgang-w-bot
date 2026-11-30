@@ -1,0 +1,62 @@
+"""Detector: one frame (+ foreground app) -> Snapshot. Pure apart from the template library."""
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from bot.states.types import Snapshot, State
+from bot.vision.bars import read_bar
+
+# Checked in this order; the first template found decides the state. Dialogs that are drawn on
+# top of other screens come first (the death dialog over everything, the announcement over the
+# login screen, popups over the HUD).
+PRIORITY: list[tuple[str, State]] = [
+    ("revive_title", State.DEAD),
+    # The game's "continuous mode" dims everything (popups included) and is the screen a long
+    # farm is expected to sit on, so it outranks popups and the HUD.
+    ("auto_mode_title", State.AUTO_MODE),
+    ("announcement_title", State.ANNOUNCEMENT),
+    ("login_icons", State.LOGIN_ENTER),
+    ("char_select_header", State.CHAR_SELECT),
+    ("quick_use_title", State.POPUP_QUICKUSE),
+    ("map_globe", State.MAP_OPEN),
+    ("cutscene_skip", State.CUTSCENE),
+]
+HUD_TEMPLATE = "hud_caret"
+FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
+
+
+class Detector:
+    def __init__(self, library, package: str):
+        self._lib = library
+        self._package = package
+
+    def detect(self, frame: np.ndarray, current_app: str | None) -> Snapshot:
+        # A different app in front (launcher, system dialog) means the game is not running.
+        # `None` is a momentarily unknown focus: trust the screen instead of restarting.
+        if current_app is not None and current_app != self._package:
+            return Snapshot(State.NOT_RUNNING, app=current_app)
+
+        matches = {}
+        for name, state in PRIORITY:
+            m = self._lib.find(frame, name)
+            if m is not None:
+                matches[name] = m
+                # No HP/MP here: a dialog covers the HUD (and the HUD is red-tinted when dead).
+                return Snapshot(state, app=current_app, matches=matches)
+
+        m = self._lib.find(frame, HUD_TEMPLATE)
+        if m is not None:
+            matches[HUD_TEMPLATE] = m
+            return Snapshot(State.FARMING, app=current_app, hp=read_bar(frame, "hp"),
+                            mp=read_bar(frame, "mp"), matches=matches)
+        if self._is_flat(frame):
+            return Snapshot(State.LOADING, app=current_app)
+        return Snapshot(State.UNKNOWN, app=current_app)
+
+    @staticmethod
+    def _is_flat(frame: np.ndarray) -> bool:
+        """Near-uniform picture (scene load / fade to a single colour)."""
+        # Subsample without averaging: area-resizing would smooth fine texture into "flat".
+        sample = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)[::8, ::8]
+        return float(sample.std()) < FLAT_STD

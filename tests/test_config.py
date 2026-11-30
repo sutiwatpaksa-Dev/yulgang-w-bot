@@ -113,3 +113,25 @@ def test_driver_settings_have_safe_defaults(tmp_path):
 def test_driver_settings_validated(tmp_path, key):
     with pytest.raises(ConfigError, match=key):
         load_config(write(tmp_path, MINIMAL + f"    {key}: -1\n"))
+
+
+def test_ui_points_default_and_override(tmp_path):
+    cfg = load_config(write(tmp_path, MINIMAL))
+    assert cfg.point("revive_spawn") == (945, 703)
+    cfg2 = load_config(write(tmp_path, MINIMAL + "    points:\n      revive_spawn: [950, 710]\n"))
+    assert cfg2.point("revive_spawn") == (950, 710)
+    assert cfg2.point("announcement_close") == (1320, 135)  # untouched default
+
+
+def test_ui_points_unknown_name_and_bad_shape_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="points"):
+        load_config(write(tmp_path, MINIMAL + "    points:\n      revive_spwan: [1, 2]\n"))
+    with pytest.raises(ConfigError, match="points"):
+        load_config(write(tmp_path, MINIMAL + "    points:\n      revive_spawn: [1]\n"))
+
+
+def test_recovery_timing_defaults_and_validation(tmp_path):
+    cfg = load_config(write(tmp_path, MINIMAL))
+    assert (cfg.unknown_back_s, cfg.unknown_restart_s, cfg.map_open_max_s) == (20.0, 90.0, 15.0)
+    with pytest.raises(ConfigError, match="unknown_restart_s"):
+        load_config(write(tmp_path, MINIMAL + "    unknown_restart_s: 5\n"))  # must exceed back_s

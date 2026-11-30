@@ -92,6 +92,10 @@ class AdbDriver:
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300) -> None:
         self._adb("shell", "input", "swipe", *(str(int(v)) for v in (x1, y1, x2, y2, duration_ms)))
 
+    def key_event(self, keycode: int) -> None:
+        """Send an Android key event (e.g. 4 = Back)."""
+        self._adb("shell", "input", "keyevent", str(int(keycode)))
+
     def current_app(self) -> str | None:
         out = self._adb("shell", "dumpsys", "window").decode("utf-8", "replace")
         m = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([\w.]+)/", out)
