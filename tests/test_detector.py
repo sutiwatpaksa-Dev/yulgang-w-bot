@@ -39,6 +39,10 @@ def detect(present, app=PKG, frame=None):
     ({"auto_mode_title"}, State.AUTO_MODE),
     ({"faction_choice"}, State.CHOICE_REQUIRED),
     ({"mount_choice_button"}, State.MOUNT_CHOICE),
+    ({"event_popup_close"}, State.EVENT_POPUP),
+    ({"tap_to_continue_text"}, State.TAP_TO_CONTINUE),
+    ({"menu_back_arrow"}, State.MENU_SCREEN),
+    ({"loading_gate_art"}, State.LOADING),
     ({"quest_follow_button"}, State.QUEST_DETAIL),
     ({"boss_challenge_row"}, State.BOSS_PROMPT),
     ({"hud_caret"}, State.FARMING),
@@ -63,6 +67,11 @@ def test_single_template_maps_to_state(present, expected):
     ({"faction_choice", "quest_follow_button", "cutscene_skip", "hud_caret"}, State.CHOICE_REQUIRED),
     ({"revive_title", "faction_choice"}, State.DEAD),
     ({"quest_follow_button", "hud_caret"}, State.QUEST_DETAIL),
+    # the gate art is also the login screen's background: login must win
+    ({"login_icons", "loading_gate_art"}, State.LOGIN_ENTER),
+    ({"event_popup_close", "hud_caret"}, State.EVENT_POPUP),
+    # the character-select screen has the same back arrow as menus: it must win
+    ({"char_select_header", "menu_back_arrow"}, State.CHAR_SELECT),
     ({"boss_challenge_row", "cutscene_skip"}, State.BOSS_PROMPT),
 ])
 def test_priority_when_several_templates_match(present, expected):
@@ -122,6 +131,8 @@ EXPECTED_STATE = {
     "auto1": State.AUTO_MODE, "cut2": State.CUTSCENE,
     "q0": State.QUEST_DETAIL, "q2": State.BOSS_PROMPT, "mk1": State.CHOICE_REQUIRED,
     "q1": State.CUTSCENE, "q3": State.FARMING, "mount1": State.MOUNT_CHOICE,
+    "event1": State.EVENT_POPUP, "load1": State.LOADING,
+    "tap1": State.TAP_TO_CONTINUE, "menu1": State.MENU_SCREEN,
 }
 
 

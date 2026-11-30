@@ -54,6 +54,11 @@ TRUTH = {
     "boss_challenge_row": ({"q2"}, None),
     "faction_choice": ({"mk1"}, None),
     "mount_choice_button": ({"mount1"}, None),
+    "event_popup_close": ({"event1"}, None),
+    "tap_to_continue_text": ({"tap1"}, None),
+    "menu_back_arrow": ({"menu1"}, None),  # character-select's arrow differs (0.67), no clash
+    # same art as the login background, so it is also present in the login frame
+    "loading_gate_art": ({"load1", "r3"}, None),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows
     "hud_caret": (
         {"r6", "s3", "s4", "s5", "s6", "g3", "d1"},

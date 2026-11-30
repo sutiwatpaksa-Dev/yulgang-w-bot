@@ -21,11 +21,18 @@ PRIORITY: list[tuple[str, State]] = [
     ("announcement_title", State.ANNOUNCEMENT),
     ("login_icons", State.LOGIN_ENTER),
     ("char_select_header", State.CHAR_SELECT),
+    # map-loading screen: the same gate art as the login background, so it comes after login
+    ("loading_gate_art", State.LOADING),
     ("quest_follow_button", State.QUEST_DETAIL),
     ("boss_challenge_row", State.BOSS_PROMPT),
+    ("event_popup_close", State.EVENT_POPUP),
     ("quick_use_title", State.POPUP_QUICKUSE),
     ("map_globe", State.MAP_OPEN),
     ("cutscene_skip", State.CUTSCENE),
+    ("tap_to_continue_text", State.TAP_TO_CONTINUE),
+    # Full-screen menus share this back arrow with the character-select screen (listed above,
+    # so it wins there). Sits low so dialogs/popups on top of a menu are handled first.
+    ("menu_back_arrow", State.MENU_SCREEN),
 ]
 HUD_TEMPLATE = "hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)

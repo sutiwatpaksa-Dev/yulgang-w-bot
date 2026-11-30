@@ -297,3 +297,35 @@ def test_mount_choice_taps_the_games_own_pick_for_me_button(maker):
     assert any(isinstance(a, Wait) for a in actions)
     assert taps(maker()[0].decide(snap(State.MOUNT_CHOICE))) == [cfg.point("mount_choice")]
 
+
+
+@pytest.mark.parametrize("maker", [make, make_quest])
+def test_event_popup_is_closed_with_its_x_never_its_go_button(maker):
+    p, cfg, _ = maker()
+    s = Snapshot(State.EVENT_POPUP, matches={"event_popup_close": Match(1455, 140, 0.99)})
+    assert taps(p.decide(s)) == [(1455, 140)]
+    assert taps(maker()[0].decide(snap(State.EVENT_POPUP))) == [cfg.point("event_popup_close")]
+
+
+def test_quest_panel_not_tapped_while_a_popup_covers_the_screen():
+    p, _, clock = make_quest(quest_tap_interval_s=15)
+    p.decide(snap(State.EVENT_POPUP))
+    clock.t = 100
+    assert not any(isinstance(a, Tap) and (a.x, a.y) == (200, 235)
+                   for a in p.decide(snap(State.EVENT_POPUP)))
+
+
+@pytest.mark.parametrize("maker", [make, make_quest])
+def test_tap_to_continue_taps_the_screen(maker):
+    p, cfg, _ = maker()
+    actions = p.decide(snap(State.TAP_TO_CONTINUE))
+    assert taps(actions) == [cfg.point("tap_continue")]
+    assert any(isinstance(a, Wait) for a in actions)
+
+
+@pytest.mark.parametrize("maker", [make, make_quest])
+def test_menu_screen_that_opened_by_itself_is_closed_with_back(maker):
+    p, _, _ = maker()
+    actions = p.decide(snap(State.MENU_SCREEN))
+    assert isinstance(actions[0], Back)
+    assert not taps(actions)  # never taps inside a menu (no buying/equipping by accident)

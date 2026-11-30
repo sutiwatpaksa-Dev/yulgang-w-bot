@@ -64,6 +64,16 @@ class Policy:
             # Permanent in-game choices (faction etc.) are the user's call, never the bot's.
             return [Capture("choice_required"),
                     Halt("a permanent choice screen is open: choose by hand, then restart the bot")]
+        if state is State.TAP_TO_CONTINUE:
+            return [Tap(*self._cfg.point("tap_continue"), label="tap_continue"), Wait(1.5)]
+        if state is State.MENU_SCREEN:
+            # Menus open on their own after rewards. Closing is the safe default; the bot never
+            # taps inside (no accidental buying/equipping). Auto-equip is a separate decision.
+            return [Back(), Wait(1.5)]
+        if state is State.EVENT_POPUP:
+            m = snap.matches.get("event_popup_close")
+            x, y = (m.x, m.y) if m else self._cfg.point("event_popup_close")
+            return [Tap(x, y, label="event_popup_close"), Wait(1.5)]
         if state is State.MOUNT_CHOICE:
             # Trial mount (30 min), not permanent: use the button the game offers for this.
             m = snap.matches.get("mount_choice_button")
