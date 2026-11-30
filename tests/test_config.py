@@ -1,0 +1,102 @@
+import textwrap
+
+import pytest
+
+from bot.config import BotConfig, ConfigError, load_config
+
+
+def write(tmp_path, text):
+    p = tmp_path / "bot.yaml"
+    p.write_text(textwrap.dedent(text), encoding="utf-8")
+    return p
+
+
+MINIMAL = """
+    ldplayer_path: 'D:\\LDPlayer\\LDPlayer9'
+    mode: monster
+    farm_monster: หมูป่า
+"""
+
+
+def test_minimal_config_gets_defaults(tmp_path):
+    cfg = load_config(write(tmp_path, MINIMAL))
+    assert isinstance(cfg, BotConfig)
+    assert cfg.revive_mode == "revive_spawn"  # D10 default
+    assert cfg.adb_port == 5555
+    assert cfg.serial == "127.0.0.1:5555"
+    assert cfg.package == "com.efun.aerxjhw.sea.ld"
+    assert cfg.reference_resolution == (1600, 900)
+    assert cfg.farm_monster == "หมูป่า"
+
+
+def test_adb_path_defaults_from_ldplayer_path_and_can_be_overridden(tmp_path):
+    cfg = load_config(write(tmp_path, MINIMAL))
+    assert cfg.adb_path.endswith("adb.exe")
+    assert "LDPlayer9" in cfg.adb_path
+    cfg2 = load_config(write(tmp_path, MINIMAL + "    adb_path: 'C:\\x\\adb.exe'\n"))
+    assert cfg2.adb_path == "C:\\x\\adb.exe"
+
+
+def test_missing_required_value_is_reported_by_name(tmp_path):
+    with pytest.raises(ConfigError, match="ldplayer_path"):
+        load_config(write(tmp_path, "mode: level\n"))
+
+
+def test_monster_mode_requires_farm_monster(tmp_path):
+    with pytest.raises(ConfigError, match="farm_monster"):
+        load_config(write(tmp_path, "ldplayer_path: 'D:\\\\LD'\nmode: monster\n"))
+
+
+def test_level_mode_does_not_require_farm_monster(tmp_path):
+    cfg = load_config(write(tmp_path, "ldplayer_path: 'D:\\\\LD'\nmode: level\n"))
+    assert cfg.mode == "level"
+    assert cfg.farm_monster is None
+
+
+@pytest.mark.parametrize("bad", ["fly", "", "Monster"])
+def test_unknown_mode_rejected(tmp_path, bad):
+    with pytest.raises(ConfigError, match="mode"):
+        load_config(write(tmp_path, f"ldplayer_path: 'D:\\\\LD'\nmode: '{bad}'\n"))
+
+
+def test_unknown_revive_mode_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="revive_mode"):
+        load_config(write(tmp_path, MINIMAL + "    revive_mode: teleport\n"))
+
+
+@pytest.mark.parametrize("mode", ["revive_spawn", "revive_in_place", "revive_in_place_free"])
+def test_all_documented_revive_modes_accepted(tmp_path, mode):
+    cfg = load_config(write(tmp_path, MINIMAL + f"    revive_mode: {mode}\n"))
+    assert cfg.revive_mode == mode
+
+
+def test_wrong_type_is_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="adb_port"):
+        load_config(write(tmp_path, MINIMAL + "    adb_port: abc\n"))
+
+
+def test_unknown_key_is_rejected_to_catch_typos(tmp_path):
+    with pytest.raises(ConfigError, match="revive_mod"):
+        load_config(write(tmp_path, MINIMAL + "    revive_mod: revive_spawn\n"))
+
+
+def test_non_positive_numbers_rejected(tmp_path):
+    with pytest.raises(ConfigError, match="poll_interval_s"):
+        load_config(write(tmp_path, MINIMAL + "    poll_interval_s: 0\n"))
+
+
+def test_hp_low_ratio_must_be_between_0_and_1(tmp_path):
+    with pytest.raises(ConfigError, match="hp_low_ratio"):
+        load_config(write(tmp_path, MINIMAL + "    hp_low_ratio: 1.5\n"))
+
+
+def test_empty_or_non_mapping_file_rejected(tmp_path):
+    with pytest.raises(ConfigError):
+        load_config(write(tmp_path, ""))
+    with pytest.raises(ConfigError):
+        load_config(write(tmp_path, "- a\n- b\n"))
+
+
+def test_missing_file_raises_config_error(tmp_path):
+    with pytest.raises(ConfigError, match="not found"):
+        load_config(tmp_path / "nope.yaml")

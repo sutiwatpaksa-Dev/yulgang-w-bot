@@ -1,0 +1,16 @@
+# ตัวอย่าง config — คัดลอกเป็น config/bot.local.yaml (ถูก ignore) แล้วแก้ตามเครื่อง
+# ห้ามใส่แอคเคาท์/รหัสผ่านในไฟล์นี้
+
+ldplayer_path: 'D:\LDPlayer\LDPlayer9'   # adb_path ถูกคำนวณจากค่านี้ ถ้าไม่ระบุ
+adb_port: 5555
+
+mode: monster            # monster | level | quest (quest ยังไม่ implement)
+farm_monster: หมูป่า      # จำเป็นเมื่อ mode = monster
+
+revive_mode: revive_spawn   # revive_spawn (ฟรี) | revive_in_place (500 เงิน) | revive_in_place_free (5 ทอง)
+
+poll_interval_s: 1.5
+stall_seconds: 120
+death_window_s: 600
+max_deaths_in_window: 3
+hp_low_ratio: 0.3
