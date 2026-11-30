@@ -35,3 +35,9 @@
 
 ## D8 — Repo เป็น private บน GitHub (Proposed→ทำแล้ว)
 เหตุผล: โปรเจกต์บอทเกม ไม่ควรเปิดสาธารณะ; เปลี่ยนได้ทุกเมื่อ
+
+## D9 — พัฒนาและรันบน Windows (Decided)
+ผู้ใช้: ให้ระบุว่าพัฒนาบน Windows
+เหตุผล: emulator ที่ใช้ฟาร์มหลายตัว (LDPlayer, MuMu, BlueStacks, Nox) อยู่บน Windows และมี multi-instance manager; Mac M-series ขยาย 20-100 ตัวไม่ได้
+ผลต่อการตัดสินใจก่อนหน้า: D7 เปลี่ยนจาก "Android Studio Emulator บน Mac ในเฟส 1" เป็น "emulator บน Windows ตั้งแต่เฟส 1" — ตัวที่ใช้ยังเป็น Proposed (ดูผลทดสอบ 3 ข้อ: เกมรันได้ไหม / adb ต่อได้ไหม / มี CLI สร้างหลายอินสแตนซ์ไหม)
+แนวทางทำงาน (Proposed): ลง Claude Code บนเครื่อง Windows, clone repo จาก GitHub แล้วพัฒนา/ทดสอบ/รัน emulator ในเครื่องเดียวกัน
