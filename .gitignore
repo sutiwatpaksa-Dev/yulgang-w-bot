@@ -15,3 +15,7 @@ tests/frames/
 config/*.local.yaml
 .pytest_cache/
 *.egg-info/
+
+# Claude Code local settings (permissions) stay on this machine
+.claude/
+captures/
