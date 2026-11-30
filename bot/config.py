@@ -44,6 +44,7 @@ class BotConfig:
     unknown_back_s: float = 20.0  # unknown screen this long -> press Back
     unknown_restart_s: float = 90.0  # ... this long -> restart the game
     map_open_max_s: float = 15.0  # map window left open this long -> close it
+    guide_max_repeats: int = 12  # same guide bubble tapped this many times in a row -> halt
     quest_tap_interval_s: float = 15.0  # quest mode: how often to tap the quest tracker
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
@@ -97,7 +98,7 @@ def load_config(path: str | Path) -> BotConfig:
             _check_type(key, values[key], str)
     if values.get("farm_monster") is not None:
         _check_type("farm_monster", values["farm_monster"], str)
-    for key in ("adb_port", "max_deaths_in_window", "ldplayer_index"):
+    for key in ("adb_port", "max_deaths_in_window", "ldplayer_index", "guide_max_repeats"):
         if key in values:
             _check_type(key, values[key], int)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
@@ -145,6 +146,8 @@ def load_config(path: str | Path) -> BotConfig:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.unknown_restart_s <= cfg.unknown_back_s:
         raise ConfigError("unknown_restart_s: must be greater than unknown_back_s")
+    if cfg.guide_max_repeats <= 0:
+        raise ConfigError("guide_max_repeats: must be > 0")
     if cfg.ldplayer_index < 0:
         raise ConfigError("ldplayer_index: must be >= 0")
     if not 0 < cfg.hp_low_ratio < 1:

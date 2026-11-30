@@ -6,6 +6,7 @@ import numpy as np
 
 from bot.states.types import Snapshot, State
 from bot.vision.bars import read_bar
+from bot.vision.guide import find_guide_bubble
 
 # Checked in this order; the first template found decides the state. Dialogs that are drawn on
 # top of other screens come first (the death dialog over everything, the announcement over the
@@ -31,18 +32,23 @@ PRIORITY: list[tuple[str, State]] = [
     ("map_globe", State.MAP_OPEN),
     ("cutscene_skip", State.CUTSCENE),
     ("tap_to_continue_text", State.TAP_TO_CONTINUE),
+    # pseudo-template: found by shape/colour. Below popups/dialogs, above plain menus so a
+    # bubble inside a menu (e.g. "learn skill") is followed instead of the menu being closed.
+    ("guide_bubble", State.GUIDE_HINT),
     # Full-screen menus share this back arrow with the character-select screen (listed above,
     # so it wins there). Sits low so dialogs/popups on top of a menu are handled first.
     ("menu_back_arrow", State.MENU_SCREEN),
 ]
+GUIDE = "guide_bubble"
 HUD_TEMPLATE = "hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
 
 class Detector:
-    def __init__(self, library, package: str):
+    def __init__(self, library, package: str, guide_finder=find_guide_bubble):
         self._lib = library
         self._package = package
+        self._guide_finder = guide_finder
 
     def detect(self, frame: np.ndarray, current_app: str | None) -> Snapshot:
         # A different app in front (launcher, system dialog) means the game is not running.
@@ -52,7 +58,7 @@ class Detector:
 
         matches = {}
         for name, state in PRIORITY:
-            m = self._lib.find(frame, name)
+            m = self._guide_finder(frame) if name == GUIDE else self._lib.find(frame, name)
             if m is not None:
                 matches[name] = m
                 # No HP/MP here: a dialog covers the HUD (and the HUD is red-tinted when dead).

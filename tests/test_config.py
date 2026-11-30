@@ -148,3 +148,9 @@ def test_quest_mode_settings(tmp_path):
     assert cfg.point("boss_cancel") == (1245, 690)
     with pytest.raises(ConfigError, match="quest_tap_interval_s"):
         load_config(write(tmp_path, MINIMAL + "    quest_tap_interval_s: 0\n"))
+
+
+def test_guide_max_repeats_default_and_validation(tmp_path):
+    assert load_config(write(tmp_path, MINIMAL)).guide_max_repeats == 12
+    with pytest.raises(ConfigError, match="guide_max_repeats"):
+        load_config(write(tmp_path, MINIMAL + "    guide_max_repeats: 0\n"))

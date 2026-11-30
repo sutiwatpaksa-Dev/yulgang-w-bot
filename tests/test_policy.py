@@ -338,3 +338,42 @@ def test_jigsaw_halts_and_keeps_a_picture_never_closes_or_solves_it(maker):
     assert any(isinstance(a, Halt) for a in actions)
     assert any(isinstance(a, Capture) for a in actions)
     assert not taps(actions) and not any(isinstance(a, Back) for a in actions)
+
+
+def guide_snap(x=1349, y=537, w=162, h=53):
+    return Snapshot(State.GUIDE_HINT, matches={"guide_bubble": Match(x, y, 0.8, w, h)})
+
+
+def test_quest_mode_taps_the_icon_next_to_the_guide_bubble_not_the_bubble():
+    p, _, _ = make_quest()
+    actions = p.decide(guide_snap())
+    assert taps(actions) == [(1349 + 81 + 48, 537)]  # icon on the right of the bubble first
+    assert any(isinstance(a, Wait) for a in actions)
+
+
+def test_if_the_bubble_stays_the_other_side_is_tried_next():
+    p, _, _ = make_quest()
+    assert taps(p.decide(guide_snap())) == [(1478, 537)]
+    assert taps(p.decide(guide_snap())) == [(1349 - 81 - 38, 537)]  # then the left side
+    assert taps(p.decide(guide_snap())) == [(1478, 537)]
+
+
+def test_other_modes_ignore_the_guide_bubble():
+    p, _, _ = make()
+    assert p.decide(guide_snap()) == []
+
+
+def test_guide_bubble_that_never_goes_away_halts_instead_of_looping():
+    p, _, _ = make_quest(guide_max_repeats=5)
+    for _ in range(5):
+        assert not any(isinstance(a, Halt) for a in p.decide(guide_snap()))
+    actions = p.decide(guide_snap())
+    assert any(isinstance(a, Halt) for a in actions) and any(isinstance(a, Capture) for a in actions)
+
+
+def test_guide_repeat_counter_resets_when_something_else_shows():
+    p, _, _ = make_quest(guide_max_repeats=3)
+    for _ in range(3):
+        p.decide(guide_snap())
+    p.decide(snap(State.FARMING))
+    assert not any(isinstance(a, Halt) for a in p.decide(guide_snap()))

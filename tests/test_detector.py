@@ -24,8 +24,10 @@ def blank():
     return np.full((900, 1600, 3), (30, 40, 30), np.uint8)
 
 
-def detect(present, app=PKG, frame=None):
-    return Detector(FakeLibrary(present), PKG).detect(blank() if frame is None else frame, app)
+def detect(present, app=PKG, frame=None, guide=None):
+    finder = (lambda f: Match(1349, 537, 0.8)) if guide else (lambda f: None)
+    return Detector(FakeLibrary(present), PKG, guide_finder=finder).detect(
+        blank() if frame is None else frame, app)
 
 
 @pytest.mark.parametrize("present,expected", [
@@ -135,7 +137,8 @@ EXPECTED_STATE = {
     "q0": State.QUEST_DETAIL, "q2": State.BOSS_PROMPT, "mk1": State.CHOICE_REQUIRED,
     "q1": State.CUTSCENE, "q3": State.FARMING, "mount1": State.MOUNT_CHOICE,
     "event1": State.EVENT_POPUP, "load1": State.LOADING,
-    "jigsaw1": State.JIGSAW, "tap1": State.TAP_TO_CONTINUE, "menu1": State.MENU_SCREEN,
+    "skill0": State.GUIDE_HINT, "mk2": State.GUIDE_HINT,
+    "mk5": State.GUIDE_HINT, "jigsaw1": State.JIGSAW, "tap1": State.TAP_TO_CONTINUE, "menu1": State.MENU_SCREEN,
 }
 
 
@@ -148,3 +151,21 @@ def test_real_frame_state(name):
     frame = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
     det = Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG)
     assert det.detect(frame, PKG).state is EXPECTED_STATE[name]
+
+
+@pytest.mark.parametrize("present,expected", [
+    (set(), State.GUIDE_HINT),                       # bubble alone (flat blank frame)
+    ({"hud_caret"}, State.GUIDE_HINT),               # bubble over the plain HUD
+    ({"menu_back_arrow"}, State.GUIDE_HINT),         # bubble inside a menu beats closing it
+    ({"quick_use_title"}, State.POPUP_QUICKUSE),     # popups on top are dismissed first
+    ({"cutscene_skip"}, State.CUTSCENE),
+    ({"jigsaw_instruction"}, State.JIGSAW),
+    ({"revive_title"}, State.DEAD),
+])
+def test_guide_bubble_priority(present, expected):
+    assert detect(present, guide=True).state is expected
+
+
+def test_guide_bubble_position_is_exposed():
+    snap = detect({"hud_caret"}, guide=True)
+    assert (snap.matches["guide_bubble"].x, snap.matches["guide_bubble"].y) == (1349, 537)

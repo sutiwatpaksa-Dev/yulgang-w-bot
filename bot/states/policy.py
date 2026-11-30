@@ -11,6 +11,8 @@ from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, S
                               Tap, Wait)
 
 GAME_LAUNCH_WAIT_S = 30.0  # cold start (logo, announcement) takes a while
+GUIDE_TARGET_OFFSET_RIGHT = 48  # from the bubble's right edge to the icon centre
+GUIDE_TARGET_OFFSET_LEFT = 38   # from the bubble's left edge to the icon centre
 UNKNOWN_CAPTURE_COOLDOWN_S = 60.0  # at most one "unknown screen" picture per minute
 
 # state -> (button name in ui_points, seconds to wait afterwards)
@@ -34,6 +36,7 @@ class Policy:
         self._backed_out = False
         self._loading_since: float | None = None
         self._last_quest_tap: float | None = None
+        self._guide_repeats = 0
         self._last_unknown_capture: float | None = None
 
     @property
@@ -52,6 +55,8 @@ class Policy:
             self._backed_out = False
         if state is not State.LOADING:
             self._loading_since = None
+        if state is not State.GUIDE_HINT:
+            self._guide_repeats = 0
 
         if state in _DISMISS:
             button, wait = _DISMISS[state]
@@ -64,6 +69,8 @@ class Policy:
             # Permanent in-game choices (faction etc.) are the user's call, never the bot's.
             return [Capture("choice_required"),
                     Halt("a permanent choice screen is open: choose by hand, then restart the bot")]
+        if state is State.GUIDE_HINT:
+            return self._on_guide_hint(snap)
         if state is State.JIGSAW:
             # Puzzle screens are the user's to solve. Never Back out of it either: the quest just
             # reopens it (that was the 30-in-90 menu loop).
@@ -111,6 +118,26 @@ class Policy:
     @property
     def _quest_mode(self) -> bool:
         return self._cfg.mode == "quest"
+
+    def _on_guide_hint(self, snap: Snapshot) -> list[Action]:
+        """Quest mode follows the game's own tutorial pointer ("แตะวิชายุทธ์", ...)."""
+        if not self._quest_mode:
+            return []
+        self._guide_repeats += 1
+        if self._guide_repeats > self._cfg.guide_max_repeats:
+            return [Capture("guide_stuck"),
+                    Halt(f"the same guide bubble was tapped {self._cfg.guide_max_repeats} times "
+                         "without progress: check the screen by hand")]
+        # The bubble only labels the target: the icon it points at (white double chevron) sits
+        # right next to it, to the right ("แตะวิชายุทธ์") or to the left ("แตะเควสหลักต่อสิ").
+        # Try the right side first and alternate while the bubble stays.
+        m = snap.matches["guide_bubble"]
+        half = m.w // 2
+        if self._guide_repeats % 2 == 1:
+            x = m.x + half + GUIDE_TARGET_OFFSET_RIGHT
+        else:
+            x = m.x - half - GUIDE_TARGET_OFFSET_LEFT
+        return [Tap(x, m.y, label="guide_target"), Wait(2.0)]
 
     def _on_farming(self, now: float) -> list[Action]:
         if not self._quest_mode:

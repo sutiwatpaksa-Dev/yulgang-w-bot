@@ -23,6 +23,8 @@ class Match:
     x: int  # centre of the match, reference (1600x900) coordinates
     y: int
     score: float
+    w: int = 0  # size of the matched object when known (guide bubble)
+    h: int = 0
 
 
 def _yellow(img: np.ndarray) -> np.ndarray:
