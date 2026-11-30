@@ -27,6 +27,9 @@ class BotConfig:
     farm_monster: str | None = None
     adb_path: str = ""  # derived from ldplayer_path when empty
     adb_port: int = 5555
+    ldplayer_index: int = 0  # instance index for ldconsole
+    adb_timeout_s: float = 15.0  # per adb command
+    boot_timeout_s: float = 120.0  # wait for emulator after reboot
     package: str = "com.efun.aerxjhw.sea.ld"
     activity: str = "com.efun.lqs.android.MainActivity"
     revive_mode: str = "revive_spawn"  # D10 default
@@ -83,10 +86,11 @@ def load_config(path: str | Path) -> BotConfig:
             _check_type(key, values[key], str)
     if values.get("farm_monster") is not None:
         _check_type("farm_monster", values["farm_monster"], str)
-    for key in ("adb_port", "max_deaths_in_window"):
+    for key in ("adb_port", "max_deaths_in_window", "ldplayer_index"):
         if key in values:
             _check_type(key, values[key], int)
-    for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio"):
+    for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
+                "adb_timeout_s", "boot_timeout_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -107,9 +111,11 @@ def load_config(path: str | Path) -> BotConfig:
     if cfg.mode == "monster" and not cfg.farm_monster:
         raise ConfigError("farm_monster: required when mode is 'monster'")
     for key in ("adb_port", "poll_interval_s", "stall_seconds", "death_window_s",
-                "max_deaths_in_window"):
+                "max_deaths_in_window", "adb_timeout_s", "boot_timeout_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
+    if cfg.ldplayer_index < 0:
+        raise ConfigError("ldplayer_index: must be >= 0")
     if not 0 < cfg.hp_low_ratio < 1:
         raise ConfigError("hp_low_ratio: must be between 0 and 1 (exclusive)")
 

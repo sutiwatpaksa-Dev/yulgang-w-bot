@@ -100,3 +100,16 @@ def test_empty_or_non_mapping_file_rejected(tmp_path):
 def test_missing_file_raises_config_error(tmp_path):
     with pytest.raises(ConfigError, match="not found"):
         load_config(tmp_path / "nope.yaml")
+
+
+def test_driver_settings_have_safe_defaults(tmp_path):
+    cfg = load_config(write(tmp_path, MINIMAL))
+    assert cfg.ldplayer_index == 0
+    assert cfg.adb_timeout_s == 15.0
+    assert cfg.boot_timeout_s == 120.0
+
+
+@pytest.mark.parametrize("key", ["adb_timeout_s", "boot_timeout_s", "ldplayer_index"])
+def test_driver_settings_validated(tmp_path, key):
+    with pytest.raises(ConfigError, match=key):
+        load_config(write(tmp_path, MINIMAL + f"    {key}: -1\n"))
