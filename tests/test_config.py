@@ -135,3 +135,16 @@ def test_recovery_timing_defaults_and_validation(tmp_path):
     assert (cfg.unknown_back_s, cfg.unknown_restart_s, cfg.map_open_max_s) == (20.0, 90.0, 15.0)
     with pytest.raises(ConfigError, match="unknown_restart_s"):
         load_config(write(tmp_path, MINIMAL + "    unknown_restart_s: 5\n"))  # must exceed back_s
+
+
+def test_quest_mode_settings(tmp_path):
+    cfg = load_config(write(tmp_path, "ldplayer_path: 'D:\\LD'\nmode: quest\n"))
+    assert cfg.mode == "quest" and cfg.farm_monster is None
+    assert cfg.quest_tap_interval_s == 15.0
+    assert cfg.point("quest_panel") == (200, 235)
+    assert cfg.point("quest_follow") == (1350, 705)
+    assert cfg.point("quest_detail_close") == (1510, 128)
+    assert cfg.point("boss_accept") == (1245, 620)
+    assert cfg.point("boss_cancel") == (1245, 690)
+    with pytest.raises(ConfigError, match="quest_tap_interval_s"):
+        load_config(write(tmp_path, MINIMAL + "    quest_tap_interval_s: 0\n"))

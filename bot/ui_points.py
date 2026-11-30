@@ -15,4 +15,10 @@ DEFAULT_POINTS: dict[str, tuple[int, int]] = {
     "revive_spawn": (945, 703),          # return to spawn and revive (free, -1% EXP)
     "map_close": (1405, 75),             # X on the world-map window
     "minimap": (1470, 150),              # tap to open the world map
+    "quest_panel": (200, 235),           # quest tracker (left): auto-path to / open the quest
+    "quest_follow": (1350, 705),         # "ไล่ตาม" on the quest-detail window
+    "quest_detail_close": (1510, 128),   # X on the quest-detail window
+    "boss_accept": (1245, 620),          # "ท้าทาย" on the boss prompt
+    "boss_cancel": (1245, 690),          # "ยกเลิก" on the boss prompt
+    "mount_choice": (800, 770),          # "เลือกมันเลยละกัน" (game's own pick) on the mount screen
 }

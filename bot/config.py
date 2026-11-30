@@ -44,6 +44,7 @@ class BotConfig:
     unknown_back_s: float = 20.0  # unknown screen this long -> press Back
     unknown_restart_s: float = 90.0  # ... this long -> restart the game
     map_open_max_s: float = 15.0  # map window left open this long -> close it
+    quest_tap_interval_s: float = 15.0  # quest mode: how often to tap the quest tracker
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
@@ -101,7 +102,7 @@ def load_config(path: str | Path) -> BotConfig:
             _check_type(key, values[key], int)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
                 "adb_timeout_s", "boot_timeout_s", "unknown_back_s", "unknown_restart_s",
-                "map_open_max_s"):
+                "map_open_max_s", "quest_tap_interval_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -139,7 +140,7 @@ def load_config(path: str | Path) -> BotConfig:
                 "max_deaths_in_window", "adb_timeout_s", "boot_timeout_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
-    for key in ("unknown_back_s", "unknown_restart_s", "map_open_max_s"):
+    for key in ("unknown_back_s", "unknown_restart_s", "map_open_max_s", "quest_tap_interval_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.unknown_restart_s <= cfg.unknown_back_s:

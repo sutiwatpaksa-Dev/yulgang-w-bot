@@ -18,6 +18,10 @@ class State(Enum):
     CUTSCENE = auto()       # story scene with the skip button
     AUTO_MODE = auto()      # game's own "continuous mode" (dimmed screen + EXP/min): healthy
     LOADING = auto()        # flat-colour screen: scene load / fade
+    QUEST_DETAIL = auto()   # quest-detail window with the "ไล่ตาม" button
+    BOSS_PROMPT = auto()    # "ท้าทาย / ยกเลิก" boss challenge prompt (not an anti-bot challenge)
+    MOUNT_CHOICE = auto()   # free 30-min trial mount pick: tap the game's own "choose for me"
+    CHOICE_REQUIRED = auto()  # permanent choice (e.g. faction): the bot never decides it
     FARMING = auto()        # plain HUD, nothing blocking
     DISCONNECTED = auto()   # not detectable yet (screen never seen)
     CHALLENGE = auto()      # puzzle / human check, not detectable yet (never solved by the bot)

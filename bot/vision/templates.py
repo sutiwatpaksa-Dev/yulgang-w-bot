@@ -48,6 +48,8 @@ class TemplateSpec:
 TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "cutscene_skip": TemplateSpec(0.8, (1400, 0, 1600, 120), "yellow"),
     "auto_mode_title": TemplateSpec(0.8, (400, 340, 1200, 460), "white"),
+    # the "ท้าทาย" row sits on the 3D scene -> white-text mask (self 1.00 vs others <= 0.40)
+    "boss_challenge_row": TemplateSpec(0.8, (1100, 560, 1500, 730), "white"),
 }
 
 

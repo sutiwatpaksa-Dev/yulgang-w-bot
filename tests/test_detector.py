@@ -37,6 +37,10 @@ def detect(present, app=PKG, frame=None):
     ({"map_globe"}, State.MAP_OPEN),
     ({"cutscene_skip"}, State.CUTSCENE),
     ({"auto_mode_title"}, State.AUTO_MODE),
+    ({"faction_choice"}, State.CHOICE_REQUIRED),
+    ({"mount_choice_button"}, State.MOUNT_CHOICE),
+    ({"quest_follow_button"}, State.QUEST_DETAIL),
+    ({"boss_challenge_row"}, State.BOSS_PROMPT),
     ({"hud_caret"}, State.FARMING),
 ])
 def test_single_template_maps_to_state(present, expected):
@@ -55,6 +59,11 @@ def test_single_template_maps_to_state(present, expected):
     # "continuous mode" dims the whole HUD and sits over popups; it must not be tapped away
     ({"auto_mode_title", "quick_use_title", "hud_caret"}, State.AUTO_MODE),
     ({"revive_title", "auto_mode_title"}, State.DEAD),
+    # a permanent choice must win over everything except death, so it is never tapped through
+    ({"faction_choice", "quest_follow_button", "cutscene_skip", "hud_caret"}, State.CHOICE_REQUIRED),
+    ({"revive_title", "faction_choice"}, State.DEAD),
+    ({"quest_follow_button", "hud_caret"}, State.QUEST_DETAIL),
+    ({"boss_challenge_row", "cutscene_skip"}, State.BOSS_PROMPT),
 ])
 def test_priority_when_several_templates_match(present, expected):
     assert detect(present).state is expected
@@ -111,6 +120,8 @@ EXPECTED_STATE = {
     "now": State.CUTSCENE, "now2": State.CUTSCENE, "pz1": State.CUTSCENE,
     "white": State.LOADING, "flat2": State.LOADING,
     "auto1": State.AUTO_MODE, "cut2": State.CUTSCENE,
+    "q0": State.QUEST_DETAIL, "q2": State.BOSS_PROMPT, "mk1": State.CHOICE_REQUIRED,
+    "q1": State.CUTSCENE, "q3": State.FARMING, "mount1": State.MOUNT_CHOICE,
 }
 
 

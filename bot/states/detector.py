@@ -12,12 +12,17 @@ from bot.vision.bars import read_bar
 # login screen, popups over the HUD).
 PRIORITY: list[tuple[str, State]] = [
     ("revive_title", State.DEAD),
+    # A permanent choice outranks every dismissable screen so nothing ever taps through it.
+    ("faction_choice", State.CHOICE_REQUIRED),
+    ("mount_choice_button", State.MOUNT_CHOICE),
     # The game's "continuous mode" dims everything (popups included) and is the screen a long
     # farm is expected to sit on, so it outranks popups and the HUD.
     ("auto_mode_title", State.AUTO_MODE),
     ("announcement_title", State.ANNOUNCEMENT),
     ("login_icons", State.LOGIN_ENTER),
     ("char_select_header", State.CHAR_SELECT),
+    ("quest_follow_button", State.QUEST_DETAIL),
+    ("boss_challenge_row", State.BOSS_PROMPT),
     ("quick_use_title", State.POPUP_QUICKUSE),
     ("map_globe", State.MAP_OPEN),
     ("cutscene_skip", State.CUTSCENE),

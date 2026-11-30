@@ -49,6 +49,11 @@ TRUTH = {
         {"auto1"},
         {"r2", "r3", "r4", "r5", "r6", "s3", "s4", "s5", "s6", "g1", "g3", "m1", "m2", "w2",
          "d1", "dead1", "white", "flat2", "now", "now2", "pz1", "cut2"}),
+    # one-off screens: found only in their own frame, absent from every other local frame
+    "quest_follow_button": ({"q0"}, None),
+    "boss_challenge_row": ({"q2"}, None),
+    "faction_choice": ({"mk1"}, None),
+    "mount_choice_button": ({"mount1"}, None),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows
     "hud_caret": (
         {"r6", "s3", "s4", "s5", "s6", "g3", "d1"},
@@ -81,9 +86,16 @@ def frames():
     return out
 
 
+def _all_frames():
+    return {p.stem for p in FRAMES.glob("*.png")} if FRAMES.is_dir() else set()
+
+
 def _cases(index):
     for template, truth in TRUTH.items():
-        for frame in sorted(truth[index]):
+        names = truth[index]
+        if names is None:  # "every other frame"
+            names = _all_frames() - truth[0]
+        for frame in sorted(names):
             yield pytest.param(template, frame, id=f"{template}-{frame}")
 
 

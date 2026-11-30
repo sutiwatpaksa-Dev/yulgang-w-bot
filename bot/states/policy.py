@@ -33,6 +33,7 @@ class Policy:
         self._unknown_since: float | None = None
         self._backed_out = False
         self._loading_since: float | None = None
+        self._last_quest_tap: float | None = None
         self._last_unknown_capture: float | None = None
 
     @property
@@ -59,6 +60,21 @@ class Policy:
             return [StartApp(), Wait(GAME_LAUNCH_WAIT_S)]
         if state is State.DEAD:
             return self._on_dead(now, new_death=prev is not State.DEAD)
+        if state is State.CHOICE_REQUIRED:
+            # Permanent in-game choices (faction etc.) are the user's call, never the bot's.
+            return [Capture("choice_required"),
+                    Halt("a permanent choice screen is open: choose by hand, then restart the bot")]
+        if state is State.MOUNT_CHOICE:
+            # Trial mount (30 min), not permanent: use the button the game offers for this.
+            m = snap.matches.get("mount_choice_button")
+            x, y = (m.x, m.y) if m else self._cfg.point("mount_choice")
+            return [Tap(x, y, label="mount_choice"), Wait(3.0)]
+        if state is State.QUEST_DETAIL:
+            return self._on_quest_detail(snap)
+        if state is State.BOSS_PROMPT:
+            return self._on_boss_prompt(snap)
+        if state is State.FARMING:
+            return self._on_farming(now)
         if state is State.MAP_OPEN:
             return self._on_map_open(now)
         if state is State.UNKNOWN:
@@ -76,6 +92,36 @@ class Policy:
         return []
 
     # ---- handlers ----------------------------------------------------------------
+
+    @property
+    def _quest_mode(self) -> bool:
+        return self._cfg.mode == "quest"
+
+    def _on_farming(self, now: float) -> list[Action]:
+        if not self._quest_mode:
+            return []
+        last = self._last_quest_tap
+        if last is not None and now - last < self._cfg.quest_tap_interval_s:
+            return []
+        self._last_quest_tap = now
+        return [Tap(*self._cfg.point("quest_panel"), label="quest_panel"), Wait(2.0)]
+
+    def _on_quest_detail(self, snap: Snapshot) -> list[Action]:
+        if not self._quest_mode:
+            return [Tap(*self._cfg.point("quest_detail_close"), label="quest_detail_close"),
+                    Wait(1.0)]
+        m = snap.matches.get("quest_follow_button")
+        x, y = (m.x, m.y) if m else self._cfg.point("quest_follow")
+        return [Tap(x, y, label="quest_follow"), Wait(3.0)]
+
+    def _on_boss_prompt(self, snap: Snapshot) -> list[Action]:
+        if not self._quest_mode:
+            return [Tap(*self._cfg.point("boss_cancel"), label="boss_cancel"), Wait(1.0)]
+        # Known limitation: no "recommended DEF vs ours" check yet (needs digit reading);
+        # the death-loop halt is the safety net.
+        m = snap.matches.get("boss_challenge_row")
+        x, y = (m.x, m.y) if m else self._cfg.point("boss_accept")
+        return [Tap(x, y, label="boss_accept"), Wait(3.0)]
 
     def _on_dead(self, now: float, new_death: bool) -> list[Action]:
         if new_death:  # the dialog stays up for several polls: count each death once

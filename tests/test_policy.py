@@ -229,3 +229,71 @@ def test_unknown_captures_are_rate_limited():
     p.decide(snap(State.FARMING))
     clock.t = 100
     assert kinds(p.decide(snap(State.UNKNOWN))) == ["Capture"]  # cooldown over
+
+
+# ---- quest mode ---------------------------------------------------------------------------
+
+from bot.vision.templates import Match  # noqa: E402
+
+
+def make_quest(**kw):
+    cfg = BotConfig(ldplayer_path=r"D:\LD", mode="quest", **kw)
+    clock = Clock()
+    return Policy(cfg, clock), cfg, clock
+
+
+def test_quest_mode_taps_the_quest_panel_while_farming_on_a_timer():
+    p, cfg, clock = make_quest(quest_tap_interval_s=15)
+    first = p.decide(snap(State.FARMING))
+    assert taps(first) == [cfg.point("quest_panel")]
+    clock.t = 10
+    assert p.decide(snap(State.FARMING)) == []  # too soon
+    clock.t = 16
+    assert taps(p.decide(snap(State.FARMING))) == [cfg.point("quest_panel")]
+
+
+def test_other_modes_never_tap_the_quest_panel():
+    for mode in ("monster", "level"):
+        cfg = BotConfig(ldplayer_path=r"D:\LD", mode=mode, farm_monster="x")
+        p = Policy(cfg, Clock())
+        assert p.decide(snap(State.FARMING)) == []
+
+
+def test_quest_detail_follow_button_in_quest_mode_uses_the_match_position():
+    p, cfg, _ = make_quest()
+    s = Snapshot(State.QUEST_DETAIL, matches={"quest_follow_button": Match(1300, 700, 0.99)})
+    assert taps(p.decide(s)) == [(1300, 700)]
+    assert taps(make_quest()[0].decide(snap(State.QUEST_DETAIL))) == [cfg.point("quest_follow")]
+
+
+def test_quest_detail_is_closed_when_not_in_quest_mode():
+    p, cfg, _ = make()  # mode=level
+    assert taps(p.decide(snap(State.QUEST_DETAIL))) == [cfg.point("quest_detail_close")]
+
+
+def test_boss_prompt_accepted_in_quest_mode_declined_otherwise():
+    p, cfg, _ = make_quest()
+    s = Snapshot(State.BOSS_PROMPT, matches={"boss_challenge_row": Match(1290, 620, 0.99)})
+    assert taps(p.decide(s)) == [(1290, 620)]
+    assert taps(make_quest()[0].decide(snap(State.BOSS_PROMPT))) == [cfg.point("boss_accept")]
+    other, ocfg, _ = make()
+    assert taps(other.decide(snap(State.BOSS_PROMPT))) == [ocfg.point("boss_cancel")]
+
+
+def test_permanent_choice_halts_never_taps():
+    p, _, _ = make_quest()
+    actions = p.decide(snap(State.CHOICE_REQUIRED))
+    assert any(isinstance(a, Halt) for a in actions)
+    assert any(isinstance(a, Capture) for a in actions)
+    assert not taps(actions)
+
+
+@pytest.mark.parametrize("maker", [make, make_quest])
+def test_mount_choice_taps_the_games_own_pick_for_me_button(maker):
+    p, cfg, _ = maker()
+    s = Snapshot(State.MOUNT_CHOICE, matches={"mount_choice_button": Match(800, 770, 0.99)})
+    actions = p.decide(s)
+    assert taps(actions) == [(800, 770)]
+    assert any(isinstance(a, Wait) for a in actions)
+    assert taps(maker()[0].decide(snap(State.MOUNT_CHOICE))) == [cfg.point("mount_choice")]
+
