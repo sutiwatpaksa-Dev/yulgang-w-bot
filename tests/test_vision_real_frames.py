@@ -1,0 +1,107 @@
+"""Checks the committed templates / bar calibration against real game frames.
+
+Full-screen frames are NOT in git (they may contain player data). Put them in
+tests/frames/<name>.png locally; without that folder these tests are skipped.
+Labels below were assigned by eye while capturing (LDPlayer 9, 1600x900, 2026-11-30).
+"""
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from bot.vision.bars import read_bar
+from bot.vision.templates import TemplateLibrary
+
+ROOT = Path(__file__).resolve().parent.parent
+FRAMES = ROOT / "tests" / "frames"
+TEMPLATES = ROOT / "assets" / "templates"
+
+pytestmark = pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not present locally")
+
+# template -> (frames where it must be found, frames where it must NOT be found)
+# frames that are neither listed are not checked (overlays/tints make them ambiguous)
+TRUTH = {
+    "revive_title": (
+        {"dead1", "r5", "m2"},
+        {"r2", "r3", "r4", "r6", "s3", "s4", "s5", "s6", "g3", "d1", "m1", "now", "now2"}),
+    "announcement_title": (
+        {"r2"},
+        {"r3", "r4", "r5", "r6", "s3", "s4", "s5", "s6", "g3", "d1", "m1", "dead1", "now"}),
+    "login_icons": (
+        {"r2", "r3"},
+        {"r4", "r5", "r6", "s3", "s4", "s5", "s6", "g3", "d1", "m1", "dead1", "now", "now2"}),
+    "char_select_header": (
+        {"r4"},
+        {"r2", "r3", "r5", "r6", "s3", "s4", "s5", "s6", "g3", "d1", "m1", "dead1", "now"}),
+    "quick_use_title": (
+        {"r5", "r6", "s3", "s4", "s5", "s6", "d1"},
+        {"r2", "r3", "r4", "g3", "dead1", "now", "now2"}),
+    "map_globe": (
+        {"m1", "g1", "w2"},
+        {"r2", "r3", "r4", "r5", "r6", "s5", "s6", "g3", "d1", "dead1", "now", "now2"}),
+    # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows
+    "hud_caret": (
+        {"r6", "s3", "s4", "s5", "s6", "g3", "d1"},
+        {"r2", "r3", "r4", "now", "now2"}),
+}
+
+# frame -> (hp fraction, mp fraction)  from the HUD numbers shown in the frame
+BARS = {
+    "r6": (173 / 173, 128 / 128),
+    "s5": (169 / 173, 120 / 120),
+    "s6": (160 / 173, 120 / 120),
+    "g3": (184 / 197, 144 / 144),
+    "m1": (43 / 173, None),
+    "g1": (197 / 197, None),
+}
+
+
+@pytest.fixture(scope="module")
+def library():
+    return TemplateLibrary(TEMPLATES)
+
+
+@pytest.fixture(scope="module")
+def frames():
+    out = {}
+    for p in FRAMES.glob("*.png"):
+        img = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
+        if img is not None:
+            out[p.stem] = img
+    return out
+
+
+def _cases(index):
+    for template, truth in TRUTH.items():
+        for frame in sorted(truth[index]):
+            yield pytest.param(template, frame, id=f"{template}-{frame}")
+
+
+@pytest.mark.parametrize("template,frame", list(_cases(0)))
+def test_template_found_where_expected(library, frames, template, frame):
+    if frame not in frames:
+        pytest.skip(f"frame {frame} missing")
+    assert library.find(frames[frame], template) is not None
+
+
+@pytest.mark.parametrize("template,frame", list(_cases(1)))
+def test_template_not_found_where_absent(library, frames, template, frame):
+    if frame not in frames:
+        pytest.skip(f"frame {frame} missing")
+    m = library.find(frames[frame], template)
+    assert m is None, f"false positive score={m.score:.3f} at ({m.x},{m.y})"
+
+
+@pytest.mark.parametrize("frame", sorted(BARS))
+def test_hp_bar_matches_hud_numbers(frames, frame):
+    if frame not in frames:
+        pytest.skip(f"frame {frame} missing")
+    assert read_bar(frames[frame], "hp") == pytest.approx(BARS[frame][0], abs=0.03)
+
+
+@pytest.mark.parametrize("frame", [f for f, v in BARS.items() if v[1] is not None])
+def test_mp_bar_matches_hud_numbers(frames, frame):
+    if frame not in frames:
+        pytest.skip(f"frame {frame} missing")
+    assert read_bar(frames[frame], "mp") == pytest.approx(BARS[frame][1], abs=0.03)
