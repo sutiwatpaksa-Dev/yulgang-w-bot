@@ -33,6 +33,16 @@
   (เช่น LDPlayer/MuMu/BlueStacks) — เลือกตอนเริ่มเฟส 2 หลังวัดทรัพยากรต่อตัวจริง
 - driver (D5) ต้องห่อ adb ไว้ เพื่อย้าย emulator ได้โดยตรรกะฟาร์มไม่เปลี่ยน
 
+### ผลทดสอบ LDPlayer 9 บน Windows (2026-11-30) — ผ่านทั้ง 3 ข้อของ D9
+- LDPlayer 9.5.48.0 ติดตั้งที่ `D:\LDPlayer\LDPlayer9` (ค่านี้ไปอยู่ใน config ไม่ฝังโค้ด)
+- เกม Yulgang W (SEA) package `com.efun.aerxjhw.sea.ld`, activity `com.efun.lqs.android.MainActivity` เปิดใน emulator ได้ เรนเดอร์ปกติ
+- อินสแตนซ์: Android 9, ABI x86_64, `wm size` = 1600x900 (ค่าจาก `ldconsole list2` เคยบอก 1280x720 ไม่ตรง → driver ต้องอ่าน `wm size` ตอนเริ่ม)
+- adb: ใช้ `127.0.0.1:5555` ระบุด้วย `-s` เสมอ (adb เห็นเครื่องเดียวกันสองชื่อ: `emulator-5554` กับ `127.0.0.1:5555`)
+- ต้องเปิด LDPlayer → Settings → Other settings → ADB debugging → Open local connection และรีสตาร์ท emulator ถึงจะเสถียร (ก่อนตั้งค่าเจอ offline / หายจากรายการ)
+- `adb exec-out screencap -p` ได้ภาพเกมจริง (1600x900, ไม่ใช่จอดำ) และเกมไม่ตัด adb ขณะรัน
+- บน PowerShell 5.1 ห้ามใช้ `>` กับข้อมูลไบนารี ให้ผ่าน `cmd /c` (ใน Python ใช้ subprocess อ่าน stdout เป็น bytes)
+- สถานะ: ใช้ LDPlayer 9 ต่อในเฟส 1 (Proposed → รอผู้ใช้ยืนยันเป็น Decided) ยังไม่ได้เทียบกับ MuMu 12
+
 ## D8 — Repo เป็น private บน GitHub (Proposed→ทำแล้ว)
 เหตุผล: โปรเจกต์บอทเกม ไม่ควรเปิดสาธารณะ; เปลี่ยนได้ทุกเมื่อ
 
