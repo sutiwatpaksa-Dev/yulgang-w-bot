@@ -25,9 +25,13 @@
 ## D6 — ภาษาและเครื่องมือ: Python (Proposed)
 เหตุผล: OpenCV/OCR/adb ecosystem ครบ เขียนเร็ว; ต้องอัปเป็น Python 3.12 (เครื่องมี 3.9)
 
-## D7 — ถ้าเป็นเกมมือถือ Android: Android Studio Emulator (arm64) + adb/scrcpy (Proposed — รอยืนยันแพลตฟอร์ม)
-เหตุผล: อีมูเลเตอร์ยอดนิยมส่วนใหญ่ไม่รองรับ Mac M-series; adb ใช้จับภาพ/ส่ง input ได้ดี
-ถ้าเป็นเกม PC: ต้องใช้เครื่อง Windows แยก → ทบทวน D4–D7 ใหม่
+## D7 — เกมเป็นมือถือ → ใช้ Android emulator + adb (Decided: ใช้ emulator / Proposed: ตัวที่ใช้)
+ผู้ใช้: เป็นเกมมือถือ ต้องใช้ emulator
+- เฟส 1 บน Mac นี้: Android Studio Emulator (arm64) + adb/scrcpy (ฟรี, เร็วบน M-series, สคริปต์ควบคุมได้ดี)
+  ทางเลือก: BlueStacks Air (ใช้ง่ายกว่าแต่ควบคุมด้วยสคริปต์ได้น้อย)
+- เฟส 2-3 (20-100 ตัว): Mac ไม่พอ → ต้องย้ายไปเครื่อง Windows/เซิร์ฟเวอร์ที่ใช้ emulator แบบ multi-instance
+  (เช่น LDPlayer/MuMu/BlueStacks) — เลือกตอนเริ่มเฟส 2 หลังวัดทรัพยากรต่อตัวจริง
+- driver (D5) ต้องห่อ adb ไว้ เพื่อย้าย emulator ได้โดยตรรกะฟาร์มไม่เปลี่ยน
 
 ## D8 — Repo เป็น private บน GitHub (Proposed→ทำแล้ว)
 เหตุผล: โปรเจกต์บอทเกม ไม่ควรเปิดสาธารณะ; เปลี่ยนได้ทุกเมื่อ
