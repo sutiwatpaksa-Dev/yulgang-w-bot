@@ -596,3 +596,41 @@ def test_two_and_a_half_hours_of_failures_neither_halt_nor_hammer_the_game():
         start_count += starts(actions)
         clock.t += sum(waits(actions)) + 1.5
     assert 0 < start_count < 20
+
+
+# ---- the game's idle "continuous mode" blocks quests: quest mode must wake it -------------------
+
+def test_quest_mode_wakes_the_game_from_continuous_mode_with_one_tap():
+    p, cfg, _ = make_quest()
+    actions = p.decide(snap(State.AUTO_MODE))
+    assert taps(actions) == [cfg.point("wake_tap")]
+    assert any(isinstance(a, Wait) for a in actions)
+
+
+def test_wake_tap_is_a_plain_screen_tap_not_a_button():
+    from bot.ui_points import DEFAULT_POINTS
+    x, y = DEFAULT_POINTS["wake_tap"]
+    assert 300 <= x <= 1300 and 150 <= y <= 450  # open field area, away from HUD buttons
+
+
+def test_other_modes_still_treat_continuous_mode_as_healthy_farming():
+    for mode in ("monster", "level"):
+        cfg = BotConfig(ldplayer_path=r"D:\LD", mode=mode, farm_monster="x")
+        assert Policy(cfg, Clock()).decide(snap(State.AUTO_MODE)) == []
+
+
+def test_quest_mode_wake_taps_that_never_work_halt_instead_of_looping():
+    p, _, _ = make_quest()
+    for _ in range(8):
+        assert not any(isinstance(a, Halt) for a in p.decide(snap(State.AUTO_MODE)))
+    actions = p.decide(snap(State.AUTO_MODE))
+    assert any(isinstance(a, Halt) for a in actions) and any(isinstance(a, Capture) for a in actions)
+
+
+def test_quest_mode_wake_counter_resets_once_the_game_is_awake():
+    p, _, _ = make_quest()
+    for _ in range(6):
+        p.decide(snap(State.AUTO_MODE))
+    p.decide(snap(State.FARMING))
+    for _ in range(6):
+        assert not any(isinstance(a, Halt) for a in p.decide(snap(State.AUTO_MODE)))

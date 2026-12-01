@@ -12,6 +12,7 @@ from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, S
 
 GAME_LAUNCH_WAIT_S = 30.0  # cold start (logo, announcement) takes a while
 # bubble text template -> the ui_points button the bubble tells us to press
+AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> halt
 GUIDE_TARGETS = {"guide_skills_text": "skills_button"}
 UNKNOWN_CAPTURE_COOLDOWN_S = 60.0  # at most one "unknown screen" picture per minute
 
@@ -37,6 +38,7 @@ class Policy:
         self._loading_since: float | None = None
         self._last_quest_tap: float | None = None
         self._guide_repeats = 0
+        self._auto_wakes = 0
         self._guide_unknown_since: float | None = None
         self._last_unknown_capture: float | None = None
         self._loadfail_taps = 0
@@ -64,6 +66,11 @@ class Policy:
             self._backed_out = False
         if state is not State.LOADING:
             self._loading_since = None
+        if state is not State.AUTO_MODE:
+            self._auto_wakes = 0
+        if (state is State.AUTO_MODE and self._quest_mode
+                and not self._dungeon_window_active(now)):  # never tap inside the dungeon
+            return self._on_idle_continuous_mode()
         if state is not State.GUIDE_HINT:
             self._guide_repeats = 0
             self._guide_unknown_since = None
@@ -153,6 +160,16 @@ class Policy:
     @property
     def _quest_mode(self) -> bool:
         return self._cfg.mode == "quest"
+
+    def _on_idle_continuous_mode(self) -> list[Action]:
+        """The game drops into its dimmed "continuous mode" when nothing is touched for a while
+        (EXP 0/min). That is fine for farming modes, but in quest mode it freezes the quest, so a
+        single tap on the field wakes it."""
+        self._auto_wakes += 1
+        if self._auto_wakes > AUTO_WAKE_MAX:
+            return [Capture("auto_mode_stuck"),
+                    Halt("tapping the screen does not leave continuous mode: check by hand")]
+        return [Tap(*self._cfg.point("wake_tap"), label="wake_tap"), Wait(1.5)]
 
     def _on_guide_hint(self, snap: Snapshot, now: float) -> list[Action]:
         """Quest mode follows the game's own tutorial pointer ("แตะวิชายุทธ์", ...)."""
