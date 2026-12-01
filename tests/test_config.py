@@ -202,3 +202,9 @@ def test_ld_tool_paths_follow_the_style_of_ldplayer_path(tmp_path):
     assert ld_tool("/mnt/d/LDPlayer/LDPlayer9", "adb.exe") == "/mnt/d/LDPlayer/LDPlayer9/adb.exe"
     cfg = load_config(write(tmp_path, "ldplayer_path: '/mnt/d/LDPlayer/LDPlayer9'\nmode: level\n"))
     assert cfg.adb_path == "/mnt/d/LDPlayer/LDPlayer9/adb.exe"
+
+
+def test_guide_unknown_grace_default_and_validation(tmp_path):
+    assert load_config(write(tmp_path, MINIMAL)).guide_unknown_grace_s == 30.0
+    with pytest.raises(ConfigError, match="guide_unknown_grace_s"):
+        load_config(write(tmp_path, MINIMAL + "    guide_unknown_grace_s: 0\n"))

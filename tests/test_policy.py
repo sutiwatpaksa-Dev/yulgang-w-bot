@@ -352,12 +352,42 @@ def test_quest_mode_follows_a_known_guide_bubble_to_the_button_its_text_names():
     assert any(isinstance(a, Wait) for a in actions)
 
 
-def test_unknown_guide_bubble_is_never_guessed_it_halts_with_a_picture():
-    p, _, _ = make_quest()
+def test_unknown_guide_bubble_is_never_guessed_at():
+    p, cfg, _ = make_quest()
     actions = p.decide(guide_snap(known=False))
-    assert any(isinstance(a, Halt) for a in actions)
-    assert any(isinstance(a, Capture) for a in actions)
+    assert not any(isinstance(a, Halt) for a in actions)  # grace period first
+    assert any(isinstance(a, Capture) for a in actions)    # but keep a picture of it
+    # the only tap allowed is the normal quest-panel one; never the bubble or the icon it names
+    assert taps(actions) in ([], [cfg.point("quest_panel")])
+
+
+def test_unknown_guide_bubble_that_stays_past_the_grace_period_halts_with_a_picture():
+    p, _, clock = make_quest(guide_unknown_grace_s=30)
+    p.decide(guide_snap(known=False))
+    clock.t = 20
+    assert not any(isinstance(a, Halt) for a in p.decide(guide_snap(known=False)))
+    clock.t = 31
+    actions = p.decide(guide_snap(known=False))
+    assert any(isinstance(a, Halt) for a in actions) and any(isinstance(a, Capture) for a in actions)
     assert not taps(actions)
+
+
+def test_unknown_guide_bubble_that_goes_away_is_forgotten():
+    p, _, clock = make_quest(guide_unknown_grace_s=30)
+    p.decide(guide_snap(known=False))
+    clock.t = 10
+    p.decide(snap(State.FARMING))
+    clock.t = 100  # a new bubble much later is a new episode, not 100 s old
+    assert not any(isinstance(a, Halt) for a in p.decide(guide_snap(known=False)))
+
+
+def test_unknown_guide_bubble_is_captured_once_per_episode_not_every_poll():
+    p, _, clock = make_quest(guide_unknown_grace_s=30)
+    first = p.decide(guide_snap(known=False))
+    clock.t = 5
+    second = p.decide(guide_snap(known=False))
+    assert sum(isinstance(a, Capture) for a in first) == 1
+    assert not any(isinstance(a, Capture) for a in second)
 
 
 def test_other_modes_ignore_the_guide_bubble():

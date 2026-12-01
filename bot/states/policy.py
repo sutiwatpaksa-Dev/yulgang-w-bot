@@ -37,6 +37,7 @@ class Policy:
         self._loading_since: float | None = None
         self._last_quest_tap: float | None = None
         self._guide_repeats = 0
+        self._guide_unknown_since: float | None = None
         self._last_unknown_capture: float | None = None
         self._loadfail_taps = 0
         self._restarts = 0
@@ -60,6 +61,7 @@ class Policy:
             self._loading_since = None
         if state is not State.GUIDE_HINT:
             self._guide_repeats = 0
+            self._guide_unknown_since = None
         if state in (State.FARMING, State.AUTO_MODE):  # only a healthy screen ends a failure streak
             self._loadfail_taps = 0
             self._restarts = 0
@@ -82,7 +84,7 @@ class Policy:
             # Always "keep playing" (left button); the bot must never exit the game by tapping.
             return [Tap(*self._cfg.point("quit_cancel"), label="quit_cancel"), Wait(1.0)]
         if state is State.GUIDE_HINT:
-            return self._on_guide_hint(snap)
+            return self._on_guide_hint(snap, now)
         if state is State.JIGSAW:
             # Puzzle screens are the user's to solve. Never Back out of it either: the quest just
             # reopens it (that was the 30-in-90 menu loop).
@@ -131,7 +133,7 @@ class Policy:
     def _quest_mode(self) -> bool:
         return self._cfg.mode == "quest"
 
-    def _on_guide_hint(self, snap: Snapshot) -> list[Action]:
+    def _on_guide_hint(self, snap: Snapshot, now: float) -> list[Action]:
         """Quest mode follows the game's own tutorial pointer ("แตะวิชายุทธ์", ...)."""
         if not self._quest_mode:
             return []
@@ -146,8 +148,17 @@ class Policy:
         for text, point in GUIDE_TARGETS.items():
             if text in snap.matches:
                 return [Tap(*self._cfg.point(point), label=point), Wait(2.0)]
-        return [Capture("guide_unknown"),
-                Halt("an unknown guide bubble is showing: add its text template to GUIDE_TARGETS")]
+        # Unknown text: often just a tip ("ใช้ยันต์ดินทิพย์สามารถวาร์ปรวดเร็วได้"), so do not stop
+        # at once. Keep a picture, carry on with the quest panel, and halt only if it stays.
+        self._guide_repeats = 0  # repeat guard is for mapped bubbles; unknown ones use the grace
+        if self._guide_unknown_since is None:
+            self._guide_unknown_since = now
+            return [Capture("guide_unknown"), *self._on_farming(now)]
+        if now - self._guide_unknown_since >= self._cfg.guide_unknown_grace_s:
+            return [Capture("guide_unknown_stuck"),
+                    Halt("an unknown guide bubble stayed open: add its text template to "
+                         "GUIDE_TARGETS (see captures/)")]
+        return self._on_farming(now)
 
     def _on_farming(self, now: float) -> list[Action]:
         if not self._quest_mode:
