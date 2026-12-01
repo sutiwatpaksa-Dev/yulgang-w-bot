@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from bot.brain import DRIVER_FAILURE_PREFIX, Brain, StepResult
+from bot import notify
 from bot.config import BotConfig, ConfigError, load_config
 from bot.driver.adb import DriverError
 from bot.stats import Stats
@@ -95,7 +96,7 @@ def _teardown_logging(handlers: list[logging.Handler]) -> None:
         h.close()
 
 
-def main(argv: list[str] | None = None, build=None) -> int:
+def main(argv: list[str] | None = None, build=None, make_channels=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m bot")
     ap.add_argument("--config", required=True)
     ap.add_argument("--log-dir", default="logs")
@@ -115,17 +116,26 @@ def main(argv: list[str] | None = None, build=None) -> int:
         stats = Stats(clock)
         step_logger = StepLogger()
         last: list = [None]
+        monitor: list = [None]  # notify.Monitor, created once the config is loaded (D31)
 
         def on_step(result: StepResult) -> None:
             last[0] = result.snapshot
             step_logger.observe(result)
             stats.observe(result)
             stats.maybe_flush()
+            if monitor[0] is not None:
+                monitor[0].on_step(result)
 
         reason: str | None = None
         code = EXIT_STOPPED
         try:
             cfg = load_config(resolve_path(args.config))
+            try:
+                channels, status = (make_channels or notify.build_channels)(
+                    cfg, resolve_path(args.log_dir), clock)
+                monitor[0] = notify.Monitor(cfg, channels, status, clock)
+            except Exception as e:  # notifications are never worth a crash
+                log.warning("notifications unavailable (%s)", type(e).__name__)
             builder = build if build is not None else functools.partial(
                 globals()["build"], templates_dir=resolve_path(args.templates),
                 capture_dir=resolve_path(args.capture_dir))
@@ -151,6 +161,15 @@ def main(argv: list[str] | None = None, build=None) -> int:
         if last[0] is not None:
             log.info("last snapshot: %s", describe_snapshot(last[0]))
         log.info("stats: %s", stats.summary())
+        if monitor[0] is not None:
+            # Halt / driver failure / stop are ALWAYS announced, whatever the event toggles say.
+            kind = {EXIT_HALT: "halt", EXIT_DRIVER: "driver_failure"}.get(code, "stopped")
+            detail = reason if kind == "halt" and reason else ""  # fixed text only for the rest
+            try:
+                monitor[0].finish(kind, code, state=last[0].state.name if last[0] else "",
+                                  detail=detail)
+            except Exception as e:
+                log.warning("final notification failed (%s)", type(e).__name__)
         log.info("exit=%d run_seconds=%.0f", code, clock() - started)
         return code
     finally:

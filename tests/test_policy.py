@@ -32,6 +32,15 @@ def kinds(actions):
     return [type(a).__name__ for a in actions]
 
 
+def fail_restart(p):
+    """Drive one game restart through the restart path shared by every failure (the 3rd
+    consecutive load-error dialog restarts the game); returns that poll's actions.
+    (These tests used a bare DISCONNECTED snapshot before D30 made that a confirm-tap screen.)"""
+    for _ in range(2):
+        p.decide(snap(State.LOAD_FAILED))
+    return p.decide(snap(State.LOAD_FAILED))
+
+
 # ---- simple one-action states ------------------------------------------------------
 
 @pytest.mark.parametrize("state,point", [
@@ -167,10 +176,11 @@ def test_after_restart_next_unknown_starts_a_new_episode():
 
 # ---- states we cannot detect yet but must handle safely -----------------------------------------
 
-def test_disconnected_captures_and_restarts_the_game():
+def test_disconnected_without_a_confirm_button_captures_and_taps_nothing():
+    # D30: the full disconnect policy (confirm taps, -406, restart after N confirms) lives in
+    # tests/test_disconnect.py; a bare snapshot has no matched "ยืนยัน", so nothing may be tapped
     p, _, _ = make()
-    assert kinds(p.decide(snap(State.DISCONNECTED)))[:4] == [
-        "Capture", "StopApp", "Wait", "StartApp"]
+    assert kinds(p.decide(snap(State.DISCONNECTED))) == ["Capture"]
 
 
 def test_challenge_never_taps_it_halts_and_keeps_a_picture():
@@ -519,7 +529,7 @@ def test_first_restarts_have_no_backoff():
     p, _, clock = make()
     for i in range(2):
         clock.t = i * 100
-        actions = p.decide(snap(State.DISCONNECTED))
+        actions = fail_restart(p)
         assert kinds(actions) == ["Capture", "StopApp", "Wait", "StartApp", "Wait"]
         assert waits(actions) == [2.0, 30.0]
 
@@ -529,7 +539,7 @@ def test_restart_backoff_doubles_and_caps():
     seen = []
     for i in range(8):
         clock.t = i * 100
-        actions = p.decide(snap(State.DISCONNECTED))
+        actions = fail_restart(p)
         if i >= 2:
             assert kinds(actions) == ["Capture", "StopApp", "Wait", "StartApp", "Wait"]
             seen.append(waits(actions))
@@ -560,19 +570,19 @@ def test_farming_resets_the_restart_counter():
     p, _, clock = make()
     for i in range(3):
         clock.t = i * 100
-        p.decide(snap(State.DISCONNECTED))
+        fail_restart(p)
     p.decide(snap(State.AUTO_MODE))
     clock.t = 400
-    assert waits(p.decide(snap(State.DISCONNECTED))) == [2.0, 30.0]
+    assert waits(fail_restart(p)) == [2.0, 30.0]
 
 
 def test_gives_up_after_recovery_give_up_s_of_failures():
     p, _, clock = make(recovery_give_up_s=3600.0)
-    p.decide(snap(State.DISCONNECTED))
+    fail_restart(p)
     clock.t = 3599
-    assert not any(isinstance(a, Halt) for a in p.decide(snap(State.DISCONNECTED)))
+    assert not any(isinstance(a, Halt) for a in fail_restart(p))
     clock.t = 3600
-    actions = p.decide(snap(State.DISCONNECTED))
+    actions = fail_restart(p)
     assert any(isinstance(a, Halt) for a in actions)
     assert "recovery_gave_up" in [a.reason for a in actions if isinstance(a, Capture)]
     assert starts(actions) == 0
@@ -580,18 +590,18 @@ def test_gives_up_after_recovery_give_up_s_of_failures():
 
 def test_failures_with_a_healthy_spell_between_never_give_up():
     p, _, clock = make(recovery_give_up_s=3600.0)
-    p.decide(snap(State.DISCONNECTED))
+    fail_restart(p)
     clock.t = 3000
     p.decide(snap(State.FARMING))
     clock.t = 6000
-    assert not any(isinstance(a, Halt) for a in p.decide(snap(State.DISCONNECTED)))
+    assert not any(isinstance(a, Halt) for a in fail_restart(p))
 
 
 def test_two_and_a_half_hours_of_failures_neither_halt_nor_hammer_the_game():
     p, _, clock = make()
     start_count = 0
     while clock.t < 2.5 * 3600:
-        actions = p.decide(snap(State.DISCONNECTED))
+        actions = fail_restart(p)
         assert not any(isinstance(a, Halt) for a in actions)
         start_count += starts(actions)
         clock.t += sum(waits(actions)) + 1.5

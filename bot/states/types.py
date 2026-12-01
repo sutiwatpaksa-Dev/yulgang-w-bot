@@ -41,7 +41,7 @@ class State(Enum):
     SKIN_REWARD = auto()    # "ได้รับสกินอาวุธใหม่" reward: tap its own "ยืนยัน" button (D28)
     PROMO_WINDOW = auto()   # shop/event/reward window with a close-X: tap ONLY that X (D29)
     FARMING = auto()        # plain HUD, nothing blocking
-    DISCONNECTED = auto()   # not detectable yet (screen never seen)
+    DISCONNECTED = auto()   # "หลุดจากการเชื่อมต่อ" dialog (D30): tap only its matched "ยืนยัน"; -406 strip = maintenance
     CHALLENGE = auto()      # puzzle / human check, not detectable yet (never solved by the bot)
     STALLED = auto()        # farming but nothing changes (decided by the brain, not the detector)
     UNKNOWN = auto()

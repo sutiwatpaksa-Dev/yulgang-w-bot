@@ -67,6 +67,12 @@ class Policy:
         self._last_promo: float | None = None
         self._promo_captured: set[str] = set()  # capture reasons already taken this episode
         self._promo_backs = 0
+        # disconnect dialog (D30); one episode lasts until the next FARMING / AUTO_MODE
+        self._dc_taps = 0  # confirm taps since the episode start / the last restart
+        self._dc_last_tap: float | None = None
+        self._dc_no_button_since: float | None = None
+        self._dc_maint = False  # the -406 strip was seen in this episode
+        self._dc_captured: set[str] = set()
 
     @property
     def deaths_in_window(self) -> int:
@@ -97,6 +103,16 @@ class Policy:
             self._promo_backs = 0
         if state is not State.AUTO_MODE:
             self._auto_wakes = 0
+        if state is not State.DISCONNECTED:
+            self._dc_no_button_since = None
+        if state in (State.FARMING, State.AUTO_MODE):  # only a healthy screen ends a failure streak
+            self._loadfail_taps = 0
+            self._restarts = 0
+            self._failing_since = None
+            self._dc_taps = 0  # back online: the disconnect episode is over
+            self._dc_last_tap = None
+            self._dc_maint = False
+            self._dc_captured.clear()
         if (state is State.AUTO_MODE and self._quest_mode
                 and not self._dungeon_window_active(now)):  # never tap inside the dungeon
             return self._on_idle_continuous_mode()
@@ -108,10 +124,6 @@ class Policy:
         if state is not State.GUIDE_HINT:
             self._guide_repeats = 0
             self._guide_unknown_since = None
-        if state in (State.FARMING, State.AUTO_MODE):  # only a healthy screen ends a failure streak
-            self._loadfail_taps = 0
-            self._restarts = 0
-            self._failing_since = None
 
         if state is State.DEAD:
             if self._boss_window_active(now):
@@ -200,7 +212,7 @@ class Policy:
         if state is State.LOADING:
             return self._on_loading(now)
         if state is State.DISCONNECTED:
-            return [Capture("disconnected"), *self._restart(now)]
+            return self._on_disconnected(snap, now)
         if state is State.CHALLENGE:
             # Never attempt to solve a human check; stop and let the user do it.
             return [Capture("challenge"),
@@ -567,6 +579,62 @@ class Policy:
             self._loading_since = None
             return [Capture("loading_stuck"), *self._restart(now)]
         return []
+
+    def _dc_capture_once(self, reason: str) -> list[Action]:
+        if reason in self._dc_captured:
+            return []
+        self._dc_captured.add(reason)
+        return [Capture(reason)]
+
+    def _on_disconnected(self, snap: Snapshot, now: float) -> list[Action]:
+        """D30: the "หลุดจากการเชื่อมต่อ" dialog. The ONLY tap is the "ยืนยัน" position matched in
+        this very frame: never a remembered point, never "กลับไปที่ล็อกอิน", never the stacked
+        quick-use popup's "ใช้". The -406 strip means maintenance: wait and re-confirm every
+        disconnect_maint_retry_s, never restart; a dialog that will not go away is cut by the
+        confirm cap + restart (normal D23 back-off) or, in maintenance, by recovery_give_up_s."""
+        cfg = self._cfg
+        if self._failing_since is None:
+            self._failing_since = now
+        out = self._dc_capture_once("disconnected")
+        if "disconnect_maint_406" in snap.matches:
+            self._dc_maint = True
+            out += self._dc_capture_once("maintenance_406")
+        button = snap.matches.get("disconnect_confirm")
+        if button is not None:
+            self._dc_no_button_since = None
+
+        if self._dc_maint:
+            # The strip fades a few seconds after each tap (disconnected_wait1): once seen, the
+            # whole episode counts as maintenance, so a faded strip never leads to a restart.
+            if now - self._failing_since >= cfg.recovery_give_up_s:
+                return out + [Capture("recovery_gave_up"),
+                              Halt(f"the server stayed in maintenance (-406) for "
+                                   f"{now - self._failing_since:.0f}s: check by hand")]
+            last = self._dc_last_tap
+            if button is None or (last is not None and now - last < cfg.disconnect_maint_retry_s):
+                return out
+            return out + self._dc_confirm(button, now)
+
+        if button is None:
+            if self._dc_no_button_since is None:
+                self._dc_no_button_since = now
+            if now - self._dc_no_button_since >= cfg.disconnect_no_button_s:
+                self._dc_no_button_since = None
+                self._dc_taps = 0
+                self._dc_last_tap = None
+                return out + self._restart(now)
+            return out
+        if self._dc_taps >= cfg.disconnect_max_confirms:
+            self._dc_taps = 0
+            self._dc_last_tap = None
+            return out + self._restart(now)
+        return out + self._dc_confirm(button, now)
+
+    def _dc_confirm(self, button, now: float) -> list[Action]:
+        self._dc_taps += 1
+        self._dc_last_tap = now
+        return [Tap(button.x, button.y, label="disconnect_confirm"),
+                Wait(self._cfg.disconnect_confirm_wait_s)]
 
     def _on_load_failed(self, now: float) -> list[Action]:
         """Tap "retry" (never "exit"); after too many dialogs in a row restart the game."""

@@ -95,6 +95,12 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "promo_close_cloud": TemplateSpec(0.7, (1190, 120, 1360, 270), "white"),
     "promo_price_usd": TemplateSpec(0.7, (600, 700, 1200, 860), "none"),
     "promo_buy_button": TemplateSpec(0.75, (600, 560, 1000, 720), "none"),
+    # D30: disconnect dialog. Title: hits 1.00 vs <= 0.27 elsewhere; "ยืนยัน" glyphs only (the
+    # "(N)" countdown is not in the template): hits >= 0.998 vs 0.83 (s3, only looked up once the
+    # title matched); "(-406)" maintenance strip: 1.00 vs <= 0.36. See tests/test_disconnect.py.
+    "disconnect_title": TemplateSpec(0.8, (560, 225, 1040, 285), "white"),
+    "disconnect_confirm": TemplateSpec(0.9, (840, 585, 1060, 655), "white"),
+    "disconnect_maint_406": TemplateSpec(0.7, (560, 325, 1040, 370), "white_dim"),
 }
 
 

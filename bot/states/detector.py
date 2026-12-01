@@ -14,6 +14,9 @@ from bot.vision.guide import find_guide_bubble
 # top of other screens come first (the death dialog over everything, the announcement over the
 # login screen, popups over the HUD).
 PRIORITY: list[tuple[str, State]] = [
+    # D30: the "หลุดจากการเชื่อมต่อ" dialog is modal over everything (HUD, the quick-use popup,
+    # promo/revive/load dialogs): it is answered before any other cue can decide the state.
+    ("disconnect_title", State.DISCONNECTED),
     ("revive_title", State.DEAD),
     # A permanent choice outranks every dismissable screen so nothing ever taps through it.
     ("faction_choice", State.CHOICE_REQUIRED),
@@ -88,6 +91,10 @@ SKIN_BUTTON = "skin_reward_button"  # "ยืนยัน" of the skin reward (l
 # make the policy keep a picture (both looked up only in PROMO_WINDOW).
 PROMO_X = ("promo_close_dialog", "promo_close_big", "promo_close_cloud")
 PROMO_MONEY = ("promo_price_usd", "promo_buy_button")
+# D30: the dialog's "ยืนยัน" glyphs (the only thing the bot taps there) and the maintenance strip
+# "(-406)"; looked up only once the title decided DISCONNECTED, so a quick-use popup's buttons
+# can never decide a state.
+DISCONNECT_EXTRAS = ("disconnect_confirm", "disconnect_maint_406")
 HUD_TEMPLATE ="hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
@@ -146,6 +153,11 @@ class Detector:
                     go = self._lib.find(frame, EVENT_GO)
                     if go is not None:
                         matches[EVENT_GO] = go
+                if state is State.DISCONNECTED:
+                    for extra in DISCONNECT_EXTRAS:
+                        em = self._lib.find(frame, extra)
+                        if em is not None:
+                            matches[extra] = em
                 if state is State.PROMO_WINDOW:
                     for extra in (*PROMO_X, *PROMO_MONEY):
                         if extra not in matches:
