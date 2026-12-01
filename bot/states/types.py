@@ -32,7 +32,8 @@ class State(Enum):
     LOAD_FAILED = auto()    # "กำลังโหลดทรัพยากร" load-error dialog: tap retry (never exit)
     DUNGEON_PAGE = auto()   # EXP-dungeon page ("ดันเจี้ยน EXP" header) with the challenge button
     IN_DUNGEON = auto()     # inside the dungeon (countdown + "เวลาดันเจี้ยน"): never tap anything
-    DUNGEON_RESULT = auto()  # "ยินดีด้วยได้รับ" result dialog after the dungeon
+    DUNGEON_RESULT = auto()  # any "ยินดีด้วยได้รับ" reward dialog (dungeon, offline reward, pet...), D32
+    OFFLINE_REWARD = auto()  # "บอท" offline-reward window ("รับ" button), D32
     BOSS_PAGE = auto()      # personal-boss page ("DEF ที่แนะนำ" banner) with the enter button
     IN_BOSS_FIGHT = auto()  # inside the boss fight (white "บอสส่วนตัว" panel): never tap anything
     BOSS_RESULT = auto()    # "ชัยชนะ" result dialog after the boss fight
@@ -45,6 +46,21 @@ class State(Enum):
     CHALLENGE = auto()      # puzzle / human check, not detectable yet (never solved by the bot)
     STALLED = auto()        # farming but nothing changes (decided by the brain, not the detector)
     UNKNOWN = auto()
+
+
+# D32: "in game" = the game client is connected and showing its world (or a dialog of the world),
+# so a disconnect episode is over; everything that is a login/loading/error/overlay screen or
+# unknown is "out of game". Every State is in exactly one of the two sets.
+OUT_OF_GAME_STATES = frozenset({
+    State.NOT_RUNNING, State.ANNOUNCEMENT, State.LOGIN_ENTER, State.CHAR_SELECT, State.LOADING,
+    State.DISCONNECTED, State.LOAD_FAILED, State.QUIT_CONFIRM, State.POPUP_QUICKUSE,
+    State.PROMO_WINDOW, State.CHALLENGE, State.STALLED, State.UNKNOWN,
+})
+IN_GAME_STATES = frozenset(set(State) - OUT_OF_GAME_STATES)
+
+
+def is_in_game(state: State) -> bool:
+    return state in IN_GAME_STATES
 
 
 @dataclass(frozen=True)

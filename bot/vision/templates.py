@@ -101,6 +101,14 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "disconnect_title": TemplateSpec(0.8, (560, 225, 1040, 285), "white"),
     "disconnect_confirm": TemplateSpec(0.9, (840, 585, 1060, 655), "white"),
     "disconnect_maint_406": TemplateSpec(0.7, (560, 325, 1040, 370), "white_dim"),
+    # D32: reward dialogs ("ยินดีด้วยได้รับ"): the glyphs of the dialog's own button ("ปิด" /
+    # "ยืนยัน") and the offline-reward window (label + "รับ"). Glyph masks only, no numbers, no
+    # button frame; thresholds from the real-frame gap, see tests/test_reward.py. The claim
+    # button's roi stays left of x=950 (the paid "ไปเปิดใช้ >>" link is at ~1140).
+    "reward_btn_close": TemplateSpec(0.8, (700, 540, 880, 700), "white"),
+    "reward_btn_confirm": TemplateSpec(0.8, (700, 540, 880, 700), "white"),
+    "offline_reward_label": TemplateSpec(0.8, (430, 240, 1180, 320), "white"),
+    "offline_claim_button": TemplateSpec(0.8, (650, 680, 950, 780), "white"),
 }
 
 

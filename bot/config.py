@@ -95,10 +95,17 @@ class BotConfig:
     promo_unknown_grace_s: float = 10.0  # UNKNOWN this soon after a promo is not an "unknown screen"
     promo_settle_s: float = 3.0  # quest mode: wait this long after a promo before the next panel tap
     # D30: "หลุดจากการเชื่อมต่อ" dialog: the bot taps only its matched "ยืนยัน"
-    disconnect_confirm_wait_s: float = 10.0  # wait after a confirm tap
+    disconnect_confirm_wait_s: float = 2.5  # wait after a confirm tap (< disconnect_retap_s: the -406 strip shows ~10 s later)
+    disconnect_retap_s: float = 12.0  # no second confirm tap sooner than this (<= disconnect_maint_retry_s)
     disconnect_max_confirms: int = 3  # confirm taps in one episode (no -406 strip) before restarting
     disconnect_maint_retry_s: float = 300.0  # -406 maintenance: re-confirm no sooner than this (>= 30)
     disconnect_no_button_s: float = 60.0  # dialog without a matched confirm this long -> restart
+    # D32: reward dialogs ("ยินดีด้วยได้รับ") and the offline-reward window: tap only matched buttons
+    reward_no_button_s: float = 20.0  # reward dialog without a matched button this long -> capture + halt
+    reward_max_taps: int = 6  # button taps within reward_window_s before halting (loop guard)
+    reward_window_s: float = 60.0
+    offline_no_button_s: float = 15.0  # offline window: no claim button / no close-X matched this long
+    offline_max_taps: int = 3  # taps (claim + close) within 120 s on the offline window before halting
     # D31: local notifications (status file + alerts.log are always on)
     notify_toast: bool = True  # Windows desktop toast
     notify_sound: bool = True
@@ -170,7 +177,7 @@ def load_config(path: str | Path) -> BotConfig:
                 "dungeon_challenge_max_taps", "boss_enter_max_taps", "boss_def_margin",
                 "boss_def_unsure_max", "equip_max_taps", "equip_offer_close_max",
                 "skin_reward_max_taps", "promo_chain_max", "promo_same_close_max",
-                "promo_back_max", "disconnect_max_confirms"):
+                "promo_back_max", "disconnect_max_confirms", "reward_max_taps", "offline_max_taps"):
         if key in values:
             _check_type(key, values[key], int)
     for key in ("auto_equip", "notify_toast", "notify_sound", "notify_disconnect",
@@ -186,7 +193,8 @@ def load_config(path: str | Path) -> BotConfig:
                 "equip_window_s", "chapter_title_max_s", "skin_reward_window_s",
                 "promo_close_wait_s", "promo_chain_window_s", "promo_unknown_grace_s",
                 "promo_settle_s", "disconnect_confirm_wait_s", "disconnect_maint_retry_s",
-                "disconnect_no_button_s", "notify_cooldown_s", "notify_stall_s",
+                "disconnect_retap_s", "disconnect_no_button_s", "reward_no_button_s",
+                "reward_window_s", "offline_no_button_s", "notify_cooldown_s", "notify_stall_s",
                 "notify_no_progress_s", "notify_status_interval_s", "notify_timeout_s",
                 "notify_exit_flush_s"):
         if key in values:
@@ -267,6 +275,17 @@ def load_config(path: str | Path) -> BotConfig:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.disconnect_maint_retry_s < 30:
         raise ConfigError("disconnect_maint_retry_s: must be >= 30")
+    if cfg.disconnect_retap_s <= 0:
+        raise ConfigError("disconnect_retap_s: must be > 0")
+    if cfg.disconnect_confirm_wait_s >= cfg.disconnect_retap_s:
+        raise ConfigError("disconnect_confirm_wait_s: must be less than disconnect_retap_s "
+                          "(the policy has to re-poll before it may tap again)")
+    if cfg.disconnect_retap_s > cfg.disconnect_maint_retry_s:
+        raise ConfigError("disconnect_retap_s: must be <= disconnect_maint_retry_s")
+    for key in ("reward_no_button_s", "reward_max_taps", "reward_window_s",
+                "offline_no_button_s", "offline_max_taps"):
+        if getattr(cfg, key) <= 0:
+            raise ConfigError(f"{key}: must be > 0")
     for key in ("notify_cooldown_s", "notify_exit_flush_s"):
         if getattr(cfg, key) < 0:
             raise ConfigError(f"{key}: must be >= 0")

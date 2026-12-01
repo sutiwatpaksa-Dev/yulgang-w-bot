@@ -260,7 +260,9 @@ def test_promo_x_sits_below_dead_choice_dialogs_and_dungeon_boss_states(x, top, 
 def test_promo_entries_in_the_priority_list():
     names = [n for n, _ in PRIORITY]
     i = names.index("boss_fight_title")
-    assert names[i + 1:i + 3] == [BIG, CLOUD]
+    # D32: the offline-reward label sits right after boss_fight_title, then the promo X cues
+    assert names[i + 1] == "offline_reward_label"
+    assert names[i + 2:i + 4] == [BIG, CLOUD]
     assert names[-1] == DIALOG
     assert all(s is State.PROMO_WINDOW for n, s in PRIORITY if n in X_NAMES)
     assert PRICE not in names and BUY not in names  # money cues never decide a state

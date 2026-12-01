@@ -41,6 +41,10 @@ PRIORITY: list[tuple[str, State]] = [
     # boss_result_title and dungeon_result_title differ by their text only.
     ("boss_result_title", State.BOSS_RESULT),
     ("boss_fight_title", State.IN_BOSS_FIGHT),
+    # D32: the offline-reward window ("บอท" > "รับ"). Below dungeon_result_title: the pet-reward
+    # dialog stacks over this window, so the dialog is answered first. Above the promo X cues,
+    # auto mode, the event popup and the quick-use popup that are drawn over it.
+    ("offline_reward_label", State.OFFLINE_REWARD),
     # D29: shop/event windows with their own close-X. The big (white) X and the cloud-bot X are
     # unique art, so they sit here, above the HUD/menu cues; the round-gold "dialog" X is the
     # generic close button of every dialog (announcement, quick-use, quit, quest detail ...), so
@@ -95,6 +99,11 @@ PROMO_MONEY = ("promo_price_usd", "promo_buy_button")
 # "(-406)"; looked up only once the title decided DISCONNECTED, so a quick-use popup's buttons
 # can never decide a state.
 DISCONNECT_EXTRAS = ("disconnect_confirm", "disconnect_maint_406")
+# D32: buttons the bot may tap, in tap-preference order, looked up only in their own state:
+# the reward dialog's own "ยืนยัน" / "ปิด" (DUNGEON_RESULT) and, in OFFLINE_REWARD, the window's
+# "รับ" and its round-gold close-X. The paid "ไปเปิดใช้ >>" link has deliberately NO template.
+REWARD_BUTTONS = ("reward_btn_confirm", "reward_btn_close")
+OFFLINE_EXTRAS = ("offline_claim_button", "promo_close_dialog")
 HUD_TEMPLATE ="hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
@@ -155,6 +164,13 @@ class Detector:
                         matches[EVENT_GO] = go
                 if state is State.DISCONNECTED:
                     for extra in DISCONNECT_EXTRAS:
+                        em = self._lib.find(frame, extra)
+                        if em is not None:
+                            matches[extra] = em
+                if state in (State.DUNGEON_RESULT, State.OFFLINE_REWARD):
+                    extras = (REWARD_BUTTONS if state is State.DUNGEON_RESULT
+                              else OFFLINE_EXTRAS)
+                    for extra in extras:
                         em = self._lib.find(frame, extra)
                         if em is not None:
                             matches[extra] = em

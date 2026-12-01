@@ -23,7 +23,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Callable
 
-from bot.states.types import Capture, State
+from bot.states.types import Capture, State, is_in_game
 
 log = logging.getLogger("bot.notify")
 
@@ -38,7 +38,7 @@ INFO_KINDS = frozenset({"back_online", "stopped"})
 _DISCONNECT_KINDS = frozenset({"disconnected", "maintenance", "back_online"})
 
 PROGRESS_STATES = (State.FARMING, State.AUTO_MODE, State.IN_DUNGEON, State.IN_BOSS_FIGHT)
-HEALTHY_STATES = (State.FARMING, State.AUTO_MODE)
+HEALTHY_STATES = (State.FARMING, State.AUTO_MODE)  # stall detection only; back_online uses is_in_game
 MAINT_STRIP = "disconnect_maint_406"
 PURCHASE_CAPTURE = "promo_purchase"
 
@@ -129,7 +129,7 @@ class EventDeriver:
             if MAINT_STRIP in snap.matches and not self._maint_sent:
                 self._maint_sent = True
                 out.append(Event("maintenance", state=state.name))
-        elif state in HEALTHY_STATES and self._offline_since is not None:
+        elif is_in_game(state) and self._offline_since is not None:  # D32: any in-game screen
             out.append(Event("back_online", n=int(now - self._offline_since), state=state.name))
             self._offline_since = None
 

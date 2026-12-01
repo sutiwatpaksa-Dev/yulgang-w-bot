@@ -236,7 +236,7 @@ def test_episode_start_captures_and_taps_the_matched_confirm_then_waits():
     assert captures(a) == ["disconnected"]
     assert taps(a) == [CONFIRM_XY]
     assert [x.label for x in a if isinstance(x, Tap)] == ["disconnect_confirm"]
-    assert waits(a) == [cfg.disconnect_confirm_wait_s] == [10.0]
+    assert waits(a) == [cfg.disconnect_confirm_wait_s] == [2.5]
     assert not restarted(a) and not halted(a)
 
 
@@ -282,10 +282,10 @@ def test_the_no_button_timer_restarts_when_the_button_shows_up():
 def test_no_strip_confirms_max_times_then_restarts():
     p, cfg, clock = make()
     assert cfg.disconnect_max_confirms == 3
-    for i in range(3):
-        a = step(p, clock, i * 10, dc())
+    for i in range(3):  # taps no closer than disconnect_retap_s (12) apart
+        a = step(p, clock, i * 12, dc())
         assert taps(a) == [CONFIRM_XY] and not restarted(a), i
-    a = step(p, clock, 30, dc())
+    a = step(p, clock, 36, dc())
     assert restarted(a) and not taps(a)
     assert not halted(a)
 
@@ -293,8 +293,8 @@ def test_no_strip_confirms_max_times_then_restarts():
 def test_after_a_restart_the_confirm_count_starts_again():
     p, _, clock = make()
     for i in range(3):
-        step(p, clock, i * 10, dc())
-    step(p, clock, 30, dc())  # restart
+        step(p, clock, i * 12, dc())
+    step(p, clock, 36, dc())  # restart
     step(p, clock, 60, Snapshot(State.LOGIN_ENTER))
     a = step(p, clock, 100, dc())
     assert taps(a) == [CONFIRM_XY] and "disconnected" not in captures(a)
@@ -303,11 +303,11 @@ def test_after_a_restart_the_confirm_count_starts_again():
 def test_restart_streak_continues_when_the_dialog_returns():
     p, _, clock = make(recovery_give_up_s=3600.0)
     for i in range(3):
-        step(p, clock, i * 10, dc())
-    assert restarted(step(p, clock, 30, dc()))  # streak starts at t=0
+        step(p, clock, i * 12, dc())
+    assert restarted(step(p, clock, 36, dc()))  # streak starts at t=0
     step(p, clock, 60, Snapshot(State.CHAR_SELECT))
     for i in range(3):
-        step(p, clock, 3500 + i * 10, dc())
+        step(p, clock, 3500 + i * 12, dc())
     a = step(p, clock, 3600, dc())  # restart again: >= give-up since t=0
     assert "recovery_gave_up" in captures(a) and halted(a) and not restarted(a)
 
@@ -399,16 +399,16 @@ def test_failing_since_is_set_by_the_first_disconnect_poll():
 def test_back_online_resets_taps_streak_and_captured_flags(healthy):
     p, _, clock = make(recovery_give_up_s=3600.0)
     for i in range(2):
-        step(p, clock, i * 10, dc())
-    step(p, clock, 20, dc(strip=True))
+        step(p, clock, i * 12, dc())
+    step(p, clock, 24, dc(strip=True))
     step(p, clock, 30, Snapshot(healthy))
     # a new episode much later: captured again, 3 fresh confirms, a fresh streak, no retry wait
     a = step(p, clock, 5000, dc())
     assert captures(a) == ["disconnected"] and taps(a) == [CONFIRM_XY]
     for i in (1, 2):
-        assert taps(step(p, clock, 5000 + i * 10, dc())) == [CONFIRM_XY]
-    assert restarted(step(p, clock, 5030, dc()))
-    a = step(p, clock, 5040, dc(strip=True))
+        assert taps(step(p, clock, 5000 + i * 12, dc())) == [CONFIRM_XY]
+    assert restarted(step(p, clock, 5036, dc()))
+    a = step(p, clock, 5048, dc(strip=True))
     assert captures(a) == ["maintenance_406"]
 
 
@@ -473,7 +473,8 @@ def test_disconnected_never_taps_a_ui_point_even_when_every_point_is_overridden(
 
 def test_config_defaults():
     cfg = BotConfig(ldplayer_path=r"D:\LD")
-    assert cfg.disconnect_confirm_wait_s == 10.0
+    assert cfg.disconnect_confirm_wait_s == 2.5
+    assert cfg.disconnect_retap_s == 12.0
     assert cfg.disconnect_max_confirms == 3
     assert cfg.disconnect_maint_retry_s == 300.0
     assert cfg.disconnect_no_button_s == 60.0
@@ -517,3 +518,38 @@ def test_example_config_documents_the_keys():
     for key in ("disconnect_confirm_wait_s", "disconnect_max_confirms",
                 "disconnect_maint_retry_s", "disconnect_no_button_s"):
         assert f"# {key}:" in text, key
+
+
+# ---- D32: re-poll shortly after the tap (the -406 strip is visible ~10 s after it) ---------------
+
+def test_repoll_after_the_confirm_tap_returns_only_captures_until_disconnect_retap_s():
+    p, cfg, clock = make()
+    assert cfg.disconnect_retap_s == 12.0 and cfg.disconnect_confirm_wait_s < cfg.disconnect_retap_s
+    a = step(p, clock, 0, dc())
+    assert taps(a) == [CONFIRM_XY] and waits(a) == [2.5]
+    for t in (2.5, 5.0, 7.5, 10.0, 11.9):
+        a = step(p, clock, t, dc())
+        assert not taps(a) and not waits(a) and not restarted(a) and not halted(a), t
+        assert not any(isinstance(x, Back) for x in a)
+    assert taps(step(p, clock, 12.0, dc())) == [CONFIRM_XY]
+
+
+def test_the_strip_seen_at_a_repoll_sets_maintenance_and_stops_the_retaps():
+    p, _, clock = make()
+    step(p, clock, 0, dc())
+    a = step(p, clock, 2.5, dc())
+    assert a == []
+    a = step(p, clock, 10.0, dc(strip=True))  # the strip shows ~10 s after the tap
+    assert captures(a) == ["maintenance_406"] and not taps(a)
+    for t in (12.5, 15.0, 40.0, 299.0):  # maintenance: no 12 s re-tap any more
+        assert step(p, clock, t, dc()) == [], t
+    assert taps(step(p, clock, 301.0, dc())) == [CONFIRM_XY]
+
+
+def test_repoll_gate_does_not_delay_the_first_tap_or_a_missing_button():
+    p, _, clock = make()
+    assert taps(step(p, clock, 0, dc())) == [CONFIRM_XY]
+    # the gate only holds back a RE-tap; the confirm cap still ends in a restart
+    for t in (12, 24):
+        assert taps(step(p, clock, t, dc())) == [CONFIRM_XY]
+    assert restarted(step(p, clock, 36, dc()))

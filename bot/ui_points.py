@@ -28,7 +28,8 @@ DEFAULT_POINTS: dict[str, tuple[int, int]] = {
     "wake_tap": (800, 250),              # plain tap on the open field: leaves the idle "continuous mode"
     "event_go": (1262, 355),             # orange "ไป" on the first row of the level-up activity popup
     "dungeon_challenge": (1312, 820),    # "ท้าทาย" on the EXP-dungeon page
-    "dungeon_result_close": (800, 640),  # closes the "ยินดีด้วยได้รับ" result dialog
+    # NOTE (D32): deliberately NO point for the "ยินดีด้วยได้รับ" reward dialog's button ("ปิด" /
+    # "ยืนยัน") nor for the offline window's "รับ": they are tapped only where their template matched.
     "dungeon_page_back": (45, 45),       # back arrow on the EXP-dungeon page
     # NOTE: there is deliberately NO point for the in-dungeon "ออก" (exit) button (~1480,60):
     # the bot must never tap it, or it leaves the dungeon.

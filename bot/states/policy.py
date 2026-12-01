@@ -7,15 +7,20 @@ from __future__ import annotations
 from typing import Callable
 
 from bot.config import BotConfig
-from bot.states.detector import PROMO_MONEY, PROMO_X
+from bot.states.detector import PROMO_MONEY, PROMO_X, REWARD_BUTTONS
 from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, State, StopApp,
-                              Tap, Wait)
+                              Tap, Wait, is_in_game)
 
 GAME_LAUNCH_WAIT_S = 30.0  # cold start (logo, announcement) takes a while
 # bubble text template -> the ui_points button the bubble tells us to press
 AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> halt
 GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon"}
 UNKNOWN_CAPTURE_COOLDOWN_S = 60.0  # at most one "unknown screen" picture per minute
+# D32: reward dialog / offline window. A reward or claim button right of this x is never tapped
+# (the quick-use popup's "ใช้" and the paid "ไปเปิดใช้ >>" link live there).
+REWARD_MAX_X = 950
+OFFLINE_RESULT_WAIT_S = 30.0  # a reward dialog this soon after the claim tap = the claim's result
+OFFLINE_GUARD_WINDOW_S = 120.0  # offline_max_taps counts taps within this window
 
 # state -> (button name in ui_points, seconds to wait afterwards)
 _DISMISS: dict[State, tuple[str, float]] = {
@@ -73,6 +78,15 @@ class Policy:
         self._dc_no_button_since: float | None = None
         self._dc_maint = False  # the -406 strip was seen in this episode
         self._dc_captured: set[str] = set()
+        # reward dialog + offline-reward window (D32)
+        self._reward_taps: list[float] = []
+        self._reward_no_button_since: float | None = None
+        self._offline_claimed = False  # the claim's reward dialog was seen: only the X is left
+        self._offline_claimed_at: float | None = None  # time of the claim tap
+        self._offline_taps: list[float] = []
+        self._offline_no_claim_since: float | None = None
+        self._offline_nomatch_since: float | None = None
+        self._offline_captured: set[str] = set()
 
     @property
     def deaths_in_window(self) -> int:
@@ -105,11 +119,20 @@ class Policy:
             self._auto_wakes = 0
         if state is not State.DISCONNECTED:
             self._dc_no_button_since = None
+        if state is not State.DUNGEON_RESULT:
+            self._reward_no_button_since = None
+        if state is not State.OFFLINE_REWARD:
+            self._offline_no_claim_since = None
+            self._offline_nomatch_since = None
         if state in (State.FARMING, State.AUTO_MODE):  # only a healthy screen ends a failure streak
             self._loadfail_taps = 0
             self._restarts = 0
             self._failing_since = None
-            self._dc_taps = 0  # back online: the disconnect episode is over
+            self._offline_claimed = False  # the offline-reward episode is over
+            self._offline_claimed_at = None
+            self._offline_captured.clear()
+        if is_in_game(state):  # D32: any in-game screen means back online: the disconnect episode is over
+            self._dc_taps = 0
             self._dc_last_tap = None
             self._dc_maint = False
             self._dc_captured.clear()
@@ -141,8 +164,9 @@ class Policy:
             self._go_taps.clear()
             self._challenge_taps = 0
             self._dungeon_exhausted = False
-            return [Tap(*self._cfg.point("dungeon_result_close"), label="dungeon_result_close"),
-                    Wait(2.0)]
+            return self._on_reward_dialog(snap, now)
+        if state is State.OFFLINE_REWARD:
+            return self._on_offline_reward(snap, now)
         if state is State.DUNGEON_PAGE:
             return self._on_dungeon_page(now)
         if state is State.EQUIP_OFFER:
@@ -315,6 +339,100 @@ class Policy:
             return [Capture("level_gate_stuck"),
                     Halt("level gate: EXP dungeon used up / popup loops — farm by hand")]
         return [Tap(m.x, m.y, label="event_go"), Wait(2.0)]
+
+    @staticmethod
+    def _button(snap: Snapshot, name: str):
+        """The match of a button template, or None (also for one right of REWARD_MAX_X)."""
+        m = snap.matches.get(name)
+        return m if m is not None and m.x <= REWARD_MAX_X else None
+
+    def _on_reward_dialog(self, snap: Snapshot, now: float) -> list[Action]:
+        """D32: any "ยินดีด้วยได้รับ" reward dialog. The ONLY tap is the position of its own
+        button ("ยืนยัน", else "ปิด") matched in this very frame: never a remembered point, never
+        Back. No button = no tap (halt after reward_no_button_s); a loop is cut by a tap guard."""
+        cfg = self._cfg
+        claimed_at = self._offline_claimed_at
+        if claimed_at is not None and now - claimed_at <= OFFLINE_RESULT_WAIT_S:
+            self._offline_claimed = True  # this is the offline claim's reward dialog
+        button = next((m for m in (self._button(snap, n) for n in REWARD_BUTTONS)
+                       if m is not None), None)
+        if button is None:
+            if self._reward_no_button_since is None:
+                self._reward_no_button_since = now
+            if now - self._reward_no_button_since >= cfg.reward_no_button_s:
+                return [Capture("reward_no_button"),
+                        Halt("a reward dialog is open but none of its buttons was found: "
+                             "check the screen by hand")]
+            return []
+        self._reward_no_button_since = None
+        self._reward_taps = [t for t in self._reward_taps if now - t < cfg.reward_window_s]
+        if len(self._reward_taps) >= cfg.reward_max_taps:
+            return [Capture("reward_loop"),
+                    Halt(f"the reward dialog was answered {len(self._reward_taps)} times within "
+                         f"{cfg.reward_window_s:.0f}s and is still open: check by hand")]
+        self._reward_taps.append(now)
+        return [Tap(button.x, button.y, label="reward_button"), Wait(2.0)]
+
+    def _offline_guard(self, now: float) -> bool:
+        """True when one more tap would exceed offline_max_taps within the guard window."""
+        self._offline_taps = [t for t in self._offline_taps if now - t < OFFLINE_GUARD_WINDOW_S]
+        return len(self._offline_taps) >= self._cfg.offline_max_taps
+
+    def _offline_halt(self) -> list[Action]:
+        return [Capture("offline_loop"),
+                Halt(f"{self._cfg.offline_max_taps} taps within {OFFLINE_GUARD_WINDOW_S:.0f}s on "
+                     "the offline-reward window and it is still open: check by hand")]
+
+    def _on_offline_reward(self, snap: Snapshot, now: float) -> list[Action]:
+        """D32: the "บอท" offline-reward window. Taps, all at positions matched in this frame:
+        its "รับ" once (the reward dialog that follows is answered by the reward handler), then
+        ONLY the window's matched round-gold X. Never the paid "ไปเปิดใช้ >>" link, never a
+        remembered point, never Back; nothing matched = no tap (halt after offline_no_button_s)."""
+        cfg = self._cfg
+        if self._dungeon_window_active(now):
+            if "offline_in_dungeon" in self._offline_captured:
+                return []
+            self._offline_captured.add("offline_in_dungeon")
+            return [Capture("offline_in_dungeon")]
+        if (self._offline_claimed_at is not None and not self._offline_claimed
+                and now - self._offline_claimed_at >= OFFLINE_RESULT_WAIT_S):
+            self._offline_claimed_at = None  # no reward dialog followed: the claim may be retried
+        claim = self._button(snap, "offline_claim_button")
+        close = snap.matches.get("promo_close_dialog")
+        if claim is not None:
+            self._offline_no_claim_since = None
+        elif self._offline_no_claim_since is None:
+            self._offline_no_claim_since = now
+
+        if not self._offline_claimed and claim is not None:
+            self._offline_nomatch_since = None
+            if self._offline_claimed_at is not None:
+                return []  # claimed a moment ago: wait for the reward dialog
+            if self._offline_guard(now):
+                return self._offline_halt()
+            self._offline_taps.append(now)
+            self._offline_claimed_at = now
+            return [Tap(claim.x, claim.y, label="offline_claim"), Wait(2.0)]
+
+        ready = self._offline_claimed or (
+            self._offline_no_claim_since is not None
+            and now - self._offline_no_claim_since >= cfg.offline_no_button_s)
+        if close is None:
+            if claim is None or self._offline_claimed:  # nothing we may tap is on screen
+                if self._offline_nomatch_since is None:
+                    self._offline_nomatch_since = now
+                if now - self._offline_nomatch_since >= cfg.offline_no_button_s:
+                    return [Capture("offline_no_button"),
+                            Halt("the offline-reward window is open but no button/close-X was "
+                                 "found: close it by hand")]
+            return []
+        self._offline_nomatch_since = None
+        if not ready:
+            return []
+        if self._offline_guard(now):
+            return self._offline_halt()
+        self._offline_taps.append(now)
+        return [Tap(close.x, close.y, label="offline_close"), Wait(1.5)]
 
     def _on_dungeon_page(self, now: float) -> list[Action]:
         if not self._quest_mode:
@@ -615,6 +733,11 @@ class Policy:
                 return out
             return out + self._dc_confirm(button, now)
 
+        last = self._dc_last_tap
+        if last is not None and now - last < cfg.disconnect_retap_s:
+            # D32: poll again soon (the -406 strip is visible ~10 s after the tap) but do not tap
+            # again before disconnect_retap_s; seeing the strip once switches to maintenance
+            return out
         if button is None:
             if self._dc_no_button_since is None:
                 self._dc_no_button_since = now

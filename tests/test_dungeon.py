@@ -94,8 +94,12 @@ def test_dungeon_result_resets_the_go_guard():
         clock.t = i
         p.decide(go_snap())
     clock.t = 10
-    actions = p.decide(snap(State.DUNGEON_RESULT))
-    assert taps(actions) == [cfg.point("dungeon_result_close")] == [(800, 640)]
+    # D32: the result dialog is closed at the position its own button template matched; there is
+    # no remembered point any more
+    result = Snapshot(State.DUNGEON_RESULT, matches={"reward_btn_close": Match(800, 640, 0.99)})
+    actions = p.decide(result)
+    assert taps(actions) == [(800, 640)]
+    assert "dungeon_result_close" not in DEFAULT_POINTS
     assert waits(actions) == [2.0]
     clock.t = 20
     assert not halted(p.decide(go_snap()))

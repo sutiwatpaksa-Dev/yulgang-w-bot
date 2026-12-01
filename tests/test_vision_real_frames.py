@@ -64,11 +64,15 @@ TRUTH = {
     # text of the pink guide bubble "แตะวิชายุทธ์" (white-text mask)
     "guide_skills_text": ({"s3", "skill0", "guide2", "quit1"}, None),
     # EXP-dungeon level gate (D24); each found only in its own frame(s), absent from all others
-    "dungeon_result_title": ({"dungeon_result1"}, None),
+    # the pet / reward result dialogs (D32) carry the same "ยินดีด้วยได้รับ" title (0.87)
+    "dungeon_result_title": ({"dungeon_result1", "dungeon_result_pet1", "reward_result2"}, None),
     "dungeon_page_title": ({"dungeon_page1"}, None),
     "dungeon_timer_label": ({"indungeon1", "indungeon2", "indungeon3", "indungeon4"}, None),
     "event_go_button": ({"quicklevel1", "event1"}, None),
-    "menu_back_arrow": ({"menu1", "jigsaw1", "boss_page1"}, None),  # character-select's arrow differs (0.67), no clash
+    # character-select's arrow differs (0.67), no clash; the market pages share the back arrow
+    "menu_back_arrow": ({"menu1", "jigsaw1", "boss_page1", "market_buy1", "market_sell1",
+                         "market_sell_form1", "market_sell_form2", "market_stall1",
+                         "market_listed1"}, None),
     # same art as the login background, so it is also present in the login frame
     "loading_gate_art": ({"load1", "r3"}, None),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows
