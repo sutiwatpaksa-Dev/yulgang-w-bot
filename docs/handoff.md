@@ -36,3 +36,13 @@ cd C:\Users\Blicktech\Desktop\YOGANG\yulgang-w-bot
 - ห้าม commit: ภาพจากเกม, แอคเคาท์/รหัสผ่าน, `.claude/`, `config/*.local.yaml`
 - ห้ามตัดสินใจแทนผู้ใช้: เลือกฝ่าย/การเลือกถาวร, ด่านตรวจบอท (CHALLENGE), ซื้อ/ขายจริง
 - การตัดสินใจใหม่ → `decisions.md` (Decided/Proposed) · ก่อนบอกว่าเสร็จต้องรันตรวจจริงและรายงานตามจริง
+
+---
+## อัปเดต 2026-12-01 (อ่านส่วนนี้ก่อน; ทับส่วนเก่าที่ขัดกัน)
+- **รันทุกอย่างใน WSL2** (Smart App Control บล็อก numpy/opencv บน Windows — D22): `wsl -d Ubuntu-24.04 -u root --cd /mnt/c/Users/Blicktech/Desktop/YOGANG/yulgang-w-bot -- /opt/ygvenv/bin/python -m pytest -q -p no:cacheprovider` (981 ผ่าน) · ตั้งค่า WSL ใหม่ด้วย `scripts/wsl_setup.sh` (ต้องลด MTU เป็น 1400)
+- **มี entry point แล้ว:** `PYTHONPATH=. /opt/ygvenv/bin/python -m bot --config config/bot.run.local.yaml [--log-dir logs --capture-dir captures --stop-file PATH]` · exit 0=หยุดด้วยสัญญาณ/ไฟล์หยุด, 1=Halt, 2=driver ล้มเหลว, 3=config ผิด · log หมุนไฟล์ + สถิติรายชั่วโมง · ตรวจแล้วกับเกมจริง: cold start ผ่านเองได้ และ Ctrl-C หยุดสะอาด (`scripts/wsl_run_check.sh`)
+- config สำหรับ WSL: `ldplayer_path: '/mnt/d/LDPlayer/LDPlayer9'` (ไฟล์ `config/*.local.yaml` ไม่เข้า git)
+- **กู้หน้าโหลดล้มเหลว + หน่วงรีสตาร์ท** เสร็จแล้ว (D23)
+- **รูปแบบทำงานกับ subagent (ผู้ใช้กำหนด):** ปัญหาที่ต้องออกแบบ → Opus (อ่านอย่างเดียว ให้สเปก) · ลงมือ/รวบรวมผล → Sonnet (TDD, ห้าม commit) · **ผู้ประสานงานต้องรันเทสต์ซ้ำเองและทดสอบกับเกมจริงก่อน commit** (เคยเจอ subagent ข้ามขั้นแดงก่อนเขียนโค้ด)
+- เซิร์ฟเวอร์เกมปิดปรับปรุง 01/12/2026 14:30–17:00 (UTC+7); หลังอัปเดต UI/เทมเพลตอาจเปลี่ยน — รันเทสต์เฟรมจริงซ้ำ และเก็บหน้าล็อกอินตอนปิดปรับปรุง/หน้าแพตช์ (ยังไม่เคยเห็น)
+- ค้างอยู่: ปุ่มลัด LDPlayer ยังบัง (D21) ทำให้เควสวิชาตัวเบาติด, กดรับอัตโนมัติ (ใส่อุปกรณ์/ชื่อเสียง), จิ๊กซอว์, โหมดมอน/เลเวล, โมดูลขาย (D17), ทดสอบรัน 30 นาที→4 ชม.

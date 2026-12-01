@@ -17,7 +17,9 @@ KEYCODE_BACK = 4
 class Executor:
     def __init__(self, driver, sleep: Callable[[float], None] = time.sleep,
                  capture_dir: str | Path = "captures",
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time,
+                 should_stop: Callable[[], bool] | None = None):
+        self._should_stop = should_stop
         self._driver = driver
         self._sleep = sleep
         self._capture_dir = Path(capture_dir)
@@ -26,6 +28,8 @@ class Executor:
     def execute(self, actions: list[Action], frame: np.ndarray) -> str | None:
         """Run actions in order. Returns the halt reason if a Halt was reached, else None."""
         for action in actions:
+            if self._should_stop is not None and self._should_stop():
+                return None  # stop requested: don't run what is left (e.g. StartApp after a Wait)
             if isinstance(action, Tap):
                 self._driver.tap(action.x, action.y)
             elif isinstance(action, Back):

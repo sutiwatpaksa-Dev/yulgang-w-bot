@@ -19,3 +19,6 @@ config/*.local.yaml
 # Claude Code local settings (permissions) stay on this machine
 .claude/
 captures/
+
+# runtime logs
+logs/

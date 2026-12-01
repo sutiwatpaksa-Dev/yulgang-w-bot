@@ -10,6 +10,9 @@ from bot.driver.adb import DriverError
 from bot.states.types import Action, Snapshot
 
 
+DRIVER_FAILURE_PREFIX = "driver failure: "
+
+
 @dataclass(frozen=True)
 class StepResult:
     snapshot: Snapshot
@@ -35,7 +38,8 @@ class Brain:
         halt = self._executor.execute(actions, frame)
         return StepResult(snapshot, actions, halt)
 
-    def run(self, should_stop: Callable[[], bool] | None = None) -> str | None:
+    def run(self, should_stop: Callable[[], bool] | None = None,
+            on_step: Callable[[StepResult], None] | None = None) -> str | None:
         """Poll until a Halt, a driver failure, or `should_stop()`. Returns the halt reason."""
         while True:
             if should_stop is not None and should_stop():
@@ -43,7 +47,9 @@ class Brain:
             try:
                 result = self.step()
             except DriverError as e:
-                return f"driver failure: {e}"
+                return f"{DRIVER_FAILURE_PREFIX}{e}"
+            if on_step is not None:
+                on_step(result)
             if result.halt:
                 return result.halt
             self._sleep(self._cfg.poll_interval_s)
