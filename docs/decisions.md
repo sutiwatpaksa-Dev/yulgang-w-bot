@@ -158,3 +158,7 @@ D4 (อ่านจอ + ส่ง input) และ D5 (แยก driver/logic) 
 - ปุ่มลัดของ LDPlayer ซ้อนบน UI ของเกม (เช่น "R" บนไอคอนวิชายุทธ์) และ **รับการแตะแทนเกม** — ทำให้ฟองนำทางค้างและบอทวนลูป (แตะครึ่งบนของไอคอนไม่ได้ผล แตะครึ่งล่าง ~(1553,572) ได้ผล)
 - ข้อกำหนดของ emulator ทุกตัว (ก่อนขยาย 20+ จอ): ลบปุ่มลัดทั้งหมดใน LDPlayer (ตัวควบคุมการกด / Keyboard mapping) ให้เหลือเฉพาะปุ่มเดิน หรือจนกว่าจะลบ ให้ใช้จุดแตะที่พ้นปุ่มลัด
 - ป๊อปอัปแนะนำปุ่ม F12 ของ LDPlayer ก็ควรปิดในตั้งค่าเดียวกัน
+
+## D22 — Smart App Control (SAC) บล็อก numpy/opencv บนเครื่องพัฒนา (พบ 2026-12-01 09:53) — รอผู้ใช้ตัดสินใจ
+- เมื่อวาน (11/30) รัน Python+numpy+opencv ได้ปกติ; เช้านี้ `import numpy` ล้มด้วย "An Application Control policy has blocked this file" — Event Log (CodeIntegrity 3077/3033/3118): `_multiarray_umath.cp312-win_amd64.pyd` "did not meet the Enterprise signing level requirements" (Smart App Control; SAC_PreviousState=2 → ตอนนี้ enforce) → ไลบรารี native ที่ไม่ได้เซ็นทุกตัว (numpy, opencv) ใช้ไม่ได้ ⇒ บอทและเทสต์ที่แตะ vision รันไม่ได้
+- ผมไม่หลบ/ปิดนโยบายความปลอดภัยเอง (การปิด SAC ย้อนกลับไม่ได้โดยไม่รีเซ็ต Windows) ตัวเลือก: (A) ผู้ใช้ปิด SAC (ถาวร) (B) รันบอทใน WSL2/เครื่อง Linux แยก โดยต่อ adb ของ Windows ผ่านเครือข่าย (C) เครื่องพัฒนา/รันบอทเป็นเครื่องอื่นที่ไม่มี SAC (เหมาะกับแผน 20→1,000+ ตัวอยู่แล้ว)
