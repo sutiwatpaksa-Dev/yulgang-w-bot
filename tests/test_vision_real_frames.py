@@ -1,0 +1,149 @@
+"""Checks the committed templates / bar calibration against real game frames.
+
+Full-screen frames are NOT in git (they may contain player data). Put them in
+tests/frames/<name>.png locally; without that folder these tests are skipped.
+Labels below were assigned by eye while capturing (LDPlayer 9, 1600x900, 2026-11-30).
+"""
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from bot.vision.bars import read_bar
+from bot.vision.templates import TemplateLibrary
+
+ROOT = Path(__file__).resolve().parent.parent
+FRAMES = ROOT / "tests" / "frames"
+TEMPLATES = ROOT / "assets" / "templates"
+
+pytestmark = pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not present locally")
+
+# template -> (frames where it must be found, frames where it must NOT be found)
+# frames that are neither listed are not checked (overlays/tints make them ambiguous)
+TRUTH = {
+    "revive_title": (
+        {"dead1", "r5", "m2"},
+        {"r2", "r3", "r4", "r6", "s3", "s4", "s5", "s6", "g3", "d1", "m1", "now", "now2"}),
+    "announcement_title": (
+        {"r2"},
+        {"r3", "r4", "r5", "r6", "s3", "s4", "s5", "s6", "g3", "d1", "m1", "dead1", "now"}),
+    "login_icons": (
+        {"r2", "r3"},
+        {"r4", "r5", "r6", "s3", "s4", "s5", "s6", "g3", "d1", "m1", "dead1", "now", "now2"}),
+    "char_select_header": (
+        {"r4"},
+        {"r2", "r3", "r5", "r6", "s3", "s4", "s5", "s6", "g3", "d1", "m1", "dead1", "now"}),
+    "quick_use_title": (
+        {"r5", "r6", "s3", "s4", "s5", "s6", "d1"},
+        {"r2", "r3", "r4", "g3", "dead1", "now", "now2"}),
+    "map_globe": (
+        {"m1", "g1", "w2"},
+        {"r2", "r3", "r4", "r5", "r6", "s5", "s6", "g3", "d1", "dead1", "now", "now2"}),
+    # drawn over a changing 3D scene -> matched on a colour mask (see TEMPLATE_SPECS)
+    "cutscene_skip": (
+        {"now", "now2", "pz1", "cut2"},
+        {"r2", "r3", "r4", "r5", "r6", "s3", "s4", "s5", "s6", "g1", "g3", "m1", "w2", "d1",
+         "dead1", "white", "auto1", "flat2"}),
+    "auto_mode_title": (
+        {"auto1"},
+        {"r2", "r3", "r4", "r5", "r6", "s3", "s4", "s5", "s6", "g1", "g3", "m1", "m2", "w2",
+         "d1", "dead1", "white", "flat2", "now", "now2", "pz1", "cut2"}),
+    # one-off screens: found only in their own frame, absent from every other local frame
+    "quest_follow_button": ({"q0"}, None),
+    "boss_challenge_row": ({"q2"}, None),
+    "faction_choice": ({"mk1"}, None),
+    "mount_choice_button": ({"mount1"}, None),
+    # promo_ad1: a shop ad with the same kind of red X (the bot must close it, never tap Go)
+    "event_popup_close": ({"event1", "quicklevel1", "promo_ad1"}, None),
+    "tap_to_continue_text": ({"tap1"}, None),
+    "jigsaw_instruction": ({"jigsaw1"}, None),
+    "quit_confirm_text": ({"quit1"}, None),
+    # body text of the "กำลังโหลดทรัพยากร" load-error dialog (best non-hit 0.346, in event1)
+    "load_fail_text": ({"loadfail1"}, None),
+    # text of the pink guide bubble "แตะวิชายุทธ์" (white-text mask)
+    "guide_skills_text": ({"s3", "skill0", "guide2", "quit1"}, None),
+    # EXP-dungeon level gate (D24); each found only in its own frame(s), absent from all others
+    # the pet / reward result dialogs (D32) carry the same "ยินดีด้วยได้รับ" title (0.87)
+    "dungeon_result_title": ({"dungeon_result1", "dungeon_result_pet1", "reward_result2"}, None),
+    "dungeon_page_title": ({"dungeon_page1"}, None),
+    "dungeon_timer_label": ({"indungeon1", "indungeon2", "indungeon3", "indungeon4"}, None),
+    "event_go_button": ({"quicklevel1", "event1"}, None),
+    # character-select's arrow differs (0.67), no clash; the market pages share the back arrow
+    "menu_back_arrow": ({"menu1", "jigsaw1", "boss_page1", "market_buy1", "market_sell1",
+                         "market_sell_form1", "market_sell_form2", "market_stall1",
+                         "market_listed1"}, None),
+    # same art as the login background, so it is also present in the login frame
+    "loading_gate_art": ({"load1", "r3"}, None),
+    # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows
+    "hud_caret": (
+        {"r6", "s3", "s4", "s5", "s6", "g3", "d1"},
+        {"r2", "r3", "r4", "now", "now2"}),
+}
+
+# frame -> (hp fraction, mp fraction)  from the HUD numbers shown in the frame
+BARS = {
+    "r6": (173 / 173, 128 / 128),
+    "s5": (169 / 173, 120 / 120),
+    "s6": (160 / 173, 120 / 120),
+    "g3": (184 / 197, 144 / 144),
+    "m1": (43 / 173, None),
+    "g1": (197 / 197, None),
+}
+
+
+@pytest.fixture(scope="module")
+def library():
+    return TemplateLibrary(TEMPLATES)
+
+
+@pytest.fixture(scope="module")
+def frames():
+    out = {}
+    for p in FRAMES.glob("*.png"):
+        img = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
+        if img is not None:
+            out[p.stem] = img
+    return out
+
+
+def _all_frames():
+    return {p.stem for p in FRAMES.glob("*.png")} if FRAMES.is_dir() else set()
+
+
+def _cases(index):
+    for template, truth in TRUTH.items():
+        names = truth[index]
+        if names is None:  # "every other frame"
+            names = _all_frames() - truth[0]
+        for frame in sorted(names):
+            yield pytest.param(template, frame, id=f"{template}-{frame}")
+
+
+@pytest.mark.parametrize("template,frame", list(_cases(0)))
+def test_template_found_where_expected(library, frames, template, frame):
+    if frame not in frames:
+        pytest.skip(f"frame {frame} missing")
+    assert library.find(frames[frame], template) is not None
+
+
+@pytest.mark.parametrize("template,frame", list(_cases(1)))
+def test_template_not_found_where_absent(library, frames, template, frame):
+    if frame not in frames:
+        pytest.skip(f"frame {frame} missing")
+    m = library.find(frames[frame], template)
+    assert m is None, f"false positive score={m.score:.3f} at ({m.x},{m.y})"
+
+
+@pytest.mark.parametrize("frame", sorted(BARS))
+def test_hp_bar_matches_hud_numbers(frames, frame):
+    if frame not in frames:
+        pytest.skip(f"frame {frame} missing")
+    assert read_bar(frames[frame], "hp") == pytest.approx(BARS[frame][0], abs=0.03)
+
+
+@pytest.mark.parametrize("frame", [f for f, v in BARS.items() if v[1] is not None])
+def test_mp_bar_matches_hud_numbers(frames, frame):
+    if frame not in frames:
+        pytest.skip(f"frame {frame} missing")
+    assert read_bar(frames[frame], "mp") == pytest.approx(BARS[frame][1], abs=0.03)

@@ -1,0 +1,16 @@
+[project]
+name = "yulgang-w-bot"
+version = "0.1.0"
+description = "Yulgang W farming bot (LDPlayer + adb)"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "opencv-python",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
