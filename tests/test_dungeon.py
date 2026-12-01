@@ -219,7 +219,8 @@ def test_there_is_deliberately_no_tap_point_for_the_in_dungeon_exit_button():
     for name, (x, y) in DEFAULT_POINTS.items():
         if name.startswith(("dungeon_", "event_go")):
             assert not (abs(x - 1480) < 80 and abs(y - 60) < 60), name
-    assert not any("exit" in name for name in DEFAULT_POINTS)
+    # only the boss *result* dialog's own "ออก" (a different button) has an exit point (D27)
+    assert [n for n in DEFAULT_POINTS if "exit" in n] == ["boss_result_exit"]
 
 
 # ---- config ----------------------------------------------------------------------------------

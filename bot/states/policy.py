@@ -13,7 +13,7 @@ from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, S
 GAME_LAUNCH_WAIT_S = 30.0  # cold start (logo, announcement) takes a while
 # bubble text template -> the ui_points button the bubble tells us to press
 AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> halt
-GUIDE_TARGETS = {"guide_skills_text": "skills_button"}
+GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon"}
 UNKNOWN_CAPTURE_COOLDOWN_S = 60.0  # at most one "unknown screen" picture per minute
 
 # state -> (button name in ui_points, seconds to wait afterwards)
@@ -50,6 +50,13 @@ class Policy:
         self._dungeon_exhausted = False
         self._dungeon_since: float | None = None
         self._idle_since: float | None = None  # AUTO_MODE with EXP 0 seen since (farm modes)
+        # personal boss (D27)
+        self._boss_since: float | None = None  # set at the enter tap / first fight poll
+        self._boss_enter_taps = 0
+        self._boss_def_unsure = 0
+        # auto-equip (D26)
+        self._equip_taps: list[float] = []
+        self._equip_closes = 0
 
     @property
     def deaths_in_window(self) -> int:
@@ -67,6 +74,10 @@ class Policy:
             self._backed_out = False
         if state is not State.LOADING:
             self._loading_since = None
+        if state is not State.BOSS_PAGE:
+            self._boss_def_unsure = 0
+        if state is not State.EQUIP_OFFER:
+            self._equip_closes = 0
         if state is not State.AUTO_MODE:
             self._auto_wakes = 0
         if (state is State.AUTO_MODE and self._quest_mode
@@ -86,7 +97,13 @@ class Policy:
             self._failing_since = None
 
         if state is State.DEAD:
+            if self._boss_window_active(now):
+                # Dying in the boss fight: never walk back in on our own (D27).
+                self._boss_since = None
+                return [Capture("boss_death"),
+                        Halt("died in the personal boss fight: check the character by hand")]
             self._dungeon_since = None  # death ends the run; death handling is unchanged
+            self._boss_since = None
 
         if state is State.IN_DUNGEON:
             return self._on_in_dungeon(now)
@@ -99,6 +116,16 @@ class Policy:
                     Wait(2.0)]
         if state is State.DUNGEON_PAGE:
             return self._on_dungeon_page(now)
+        if state is State.EQUIP_OFFER:
+            return self._on_equip_offer(snap, now)
+        if state is State.IN_BOSS_FIGHT:
+            return self._on_in_boss_fight(now)
+        if state is State.BOSS_RESULT:
+            self._boss_since = None
+            self._boss_enter_taps = 0
+            return [Tap(*self._cfg.point("boss_result_exit"), label="boss_result_exit"), Wait(2.0)]
+        if state is State.BOSS_PAGE:
+            return self._on_boss_page(snap, now)
         if state in _DISMISS:
             button, wait = _DISMISS[state]
             return [Tap(*self._cfg.point(button), label=button), Wait(wait)]
@@ -224,8 +251,14 @@ class Policy:
         return self._on_farming(now)
 
     def _dungeon_window_active(self, now: float) -> bool:
+        """Inside / just after a dungeon or a boss fight: the quest panel is not reachable and
+        nothing may be tapped to "wake" the screen (the in-fight exit button is a Back away)."""
         s = self._dungeon_since
-        return s is not None and now - s < self._cfg.dungeon_max_s
+        return (s is not None and now - s < self._cfg.dungeon_max_s) or self._boss_window_active(now)
+
+    def _boss_window_active(self, now: float) -> bool:
+        s = self._boss_since
+        return s is not None and now - s < self._cfg.boss_fight_max_s
 
     def _close_event_popup(self, snap: Snapshot) -> list[Action]:
         m = snap.matches.get("event_popup_close")
@@ -273,6 +306,63 @@ class Policy:
                     Halt(f"the dungeon has run longer than {self._cfg.dungeon_max_s:.0f}s: "
                          "check the screen by hand")]
         return []
+
+    def _on_boss_page(self, snap: Snapshot, now: float) -> list[Action]:
+        """Quest mode enters the personal boss only when our DEF reaches the recommended DEF
+        (+ margin), read twice in a row; an unreadable DEF never leads to a tap."""
+        cfg = self._cfg
+        if not self._quest_mode:
+            return [Tap(*cfg.point("boss_page_back"), label="boss_page_back"), Wait(1.5)]
+        rec, cur = snap.boss_def if snap.boss_def is not None else (None, None)
+        if rec is None or cur is None:
+            self._boss_def_unsure += 1
+            if self._boss_def_unsure >= cfg.boss_def_unsure_max:
+                return [Capture("boss_def_unsure"),
+                        Halt(f"the boss page's DEF numbers were unreadable for "
+                             f"{self._boss_def_unsure} polls: check by hand "
+                             "(only digits 1, 4, 7, 8 have templates, see D27)")]
+            return []
+        self._boss_def_unsure = 0
+        if cur < rec + cfg.boss_def_margin:
+            return [Capture("boss_def_low"),
+                    Halt(f"DEF {cur} is below the recommended {rec} (+ margin "
+                         f"{cfg.boss_def_margin}): do not fight the boss yet")]
+        if self._boss_enter_taps >= cfg.boss_enter_max_taps:
+            return [Capture("boss_enter_stuck"),
+                    Halt(f"tapped enter {self._boss_enter_taps} times without reaching the "
+                         "boss fight: check by hand")]
+        self._boss_enter_taps += 1
+        self._boss_since = now
+        return [Tap(*cfg.point("boss_enter"), label="boss_enter"), Wait(5.0)]
+
+    def _on_in_boss_fight(self, now: float) -> list[Action]:
+        """Never tap in here: the top-right "ออก" button abandons the fight."""
+        self._boss_enter_taps = 0
+        if self._boss_since is None:
+            self._boss_since = now
+        if now - self._boss_since > self._cfg.boss_fight_max_s:
+            return [Capture("boss_overrun"),
+                    Halt(f"the boss fight has run longer than {self._cfg.boss_fight_max_s:.0f}s: "
+                         "check the screen by hand")]
+        return []
+
+    def _on_equip_offer(self, snap: Snapshot, now: float) -> list[Action]:
+        """D26: tap the game's own "ใส่อุปกรณ์ทันที" where its template matched (never a
+        remembered point, never the bag); loops are cut by closing the popup with its X."""
+        cfg = self._cfg
+        self._equip_taps = [t for t in self._equip_taps if now - t < cfg.equip_window_s]
+        btn = snap.matches.get("equip_offer_button")
+        if cfg.auto_equip and btn is not None and len(self._equip_taps) < cfg.equip_max_taps:
+            self._equip_taps.append(now)
+            return [Tap(btn.x, btn.y, label="equip_now"), Wait(2.0)]
+        if self._equip_closes >= cfg.equip_offer_close_max:
+            return [Capture("equip_offer_stuck"),
+                    Halt(f"the equipment popup stayed open after {self._equip_closes} closes: "
+                         "check the screen by hand")]
+        self._equip_closes += 1
+        m = snap.matches.get("equip_offer_close")
+        x, y = (m.x, m.y) if m else cfg.point("equip_offer_close")
+        return [Tap(x, y, label="equip_offer_close"), Wait(1.5)]
 
     def _on_farming(self, now: float) -> list[Action]:
         if not self._quest_mode:

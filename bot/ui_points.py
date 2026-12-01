@@ -32,5 +32,15 @@ DEFAULT_POINTS: dict[str, tuple[int, int]] = {
     "dungeon_page_back": (45, 45),       # back arrow on the EXP-dungeon page
     # NOTE: there is deliberately NO point for the in-dungeon "ออก" (exit) button (~1480,60):
     # the bot must never tap it, or it leaves the dungeon.
+    # Personal boss (D27). NOTE: there is deliberately NO point for the in-fight "ออก" (exit)
+    # button (~1480,45): the bot must never tap it, or it abandons the fight.
+    "boss_icon": (1259, 60),             # lower half of the "บอส" HUD icon (guide: "ลองท้าทายบอสผู้เล่นได้แล้ว!"); key-mapping overlays may cover the top
+    "boss_enter": (1312, 830),           # "เข้า" on the personal-boss page
+    "boss_page_back": (45, 45),          # back arrow on the personal-boss page
+    "boss_result_exit": (800, 650),      # "ออก" on the "ชัยชนะ" result dialog (not the in-fight exit)
+    # Auto-equip (D26): only the popup's X is a remembered point (fallback when the X template
+    # is not matched). The "ใส่อุปกรณ์ทันที" button has NO point: it is always tapped where its
+    # template matched.
+    "equip_offer_close": (1380, 423),    # X on the "better equipment" popup
     "mount_choice": (800, 770),        # "เลือกมันเลยละกัน" (game's own pick) on the mount screen
 }

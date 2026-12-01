@@ -68,7 +68,7 @@ TRUTH = {
     "dungeon_page_title": ({"dungeon_page1"}, None),
     "dungeon_timer_label": ({"indungeon1", "indungeon2", "indungeon3", "indungeon4"}, None),
     "event_go_button": ({"quicklevel1", "event1"}, None),
-    "menu_back_arrow": ({"menu1", "jigsaw1"}, None),  # character-select's arrow differs (0.67), no clash
+    "menu_back_arrow": ({"menu1", "jigsaw1", "boss_page1"}, None),  # character-select's arrow differs (0.67), no clash
     # same art as the login background, so it is also present in the login frame
     "loading_gate_art": ({"load1", "r3"}, None),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows

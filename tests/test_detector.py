@@ -154,7 +154,7 @@ EXPECTED_STATE = {
     "q1": State.CUTSCENE, "q3": State.FARMING, "mount1": State.MOUNT_CHOICE,
     "event1": State.EVENT_POPUP, "load1": State.LOADING,
     "quit1": State.QUIT_CONFIRM, "loadfail1": State.LOAD_FAILED, "skill0": State.GUIDE_HINT, "mk2": State.GUIDE_HINT,
-    "mk5": State.GUIDE_HINT, "jigsaw1": State.JIGSAW, "tap1": State.TAP_TO_CONTINUE, "menu1": State.MENU_SCREEN,
+    "mk5": State.GUIDE_HINT, "jigsaw1": State.JIGSAW, "tap1": State.TAP_TO_CONTINUE, "menu1": State.EQUIP_OFFER,
     "quicklevel1": State.EVENT_POPUP, "dungeon_page1": State.DUNGEON_PAGE,
     "dungeon_result1": State.DUNGEON_RESULT, "indungeon1": State.IN_DUNGEON,
     "indungeon2": State.IN_DUNGEON, "indungeon3": State.IN_DUNGEON, "indungeon4": State.IN_DUNGEON,

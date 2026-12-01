@@ -33,6 +33,10 @@ class State(Enum):
     DUNGEON_PAGE = auto()   # EXP-dungeon page ("ดันเจี้ยน EXP" header) with the challenge button
     IN_DUNGEON = auto()     # inside the dungeon (countdown + "เวลาดันเจี้ยน"): never tap anything
     DUNGEON_RESULT = auto()  # "ยินดีด้วยได้รับ" result dialog after the dungeon
+    BOSS_PAGE = auto()      # personal-boss page ("DEF ที่แนะนำ" banner) with the enter button
+    IN_BOSS_FIGHT = auto()  # inside the boss fight (white "บอสส่วนตัว" panel): never tap anything
+    BOSS_RESULT = auto()    # "ชัยชนะ" result dialog after the boss fight
+    EQUIP_OFFER = auto()    # the game's "better equipment" popup ("ใส่อุปกรณ์ทันที"), D26
     FARMING = auto()        # plain HUD, nothing blocking
     DISCONNECTED = auto()   # not detectable yet (screen never seen)
     CHALLENGE = auto()      # puzzle / human check, not detectable yet (never solved by the bot)
@@ -50,6 +54,9 @@ class Snapshot:
     # EXP/min + damage/s box (D25): only read in AUTO_MODE / IN_DUNGEON / FARMING; a field is
     # None while unsure (needs two equal readings in a row)
     exp: ExpReading | None = None
+    # (recommended DEF, our DEF) of the boss page (D27): only read in BOSS_PAGE; a value is None
+    # while unsure (needs two equal readings in a row); None as a whole = not on the boss page
+    boss_def: tuple[int | None, int | None] | None = None
 
 
 # ---- actions: what the policy asks the executor to do --------------------------

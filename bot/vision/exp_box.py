@@ -41,6 +41,26 @@ ACCEPT_SCORE = 0.80
 # glyphs: 44/44 correct, smallest correct margin 0.06), so 0.05 is the largest usable margin
 ACCEPT_MARGIN = 0.05
 
+
+@dataclass(frozen=True)
+class DigitSpec:
+    """Everything that depends on the font size / source of a digit reader (D27 reuses the
+    reader for the boss page's DEF numbers, whose glyphs are ~22 px high instead of 16-17)."""
+    canvas_w: int = CANVAS_W
+    canvas_h: int = CANVAS_H
+    min_h: int = MIN_H
+    max_h: int = MAX_H
+    min_w: int = MIN_W
+    max_w: int = MAX_W
+    min_area: int = MIN_AREA
+    max_gap: int = MAX_GAP
+    max_digits: int = MAX_DIGITS
+    accept_score: float = ACCEPT_SCORE
+    accept_margin: float = ACCEPT_MARGIN
+
+
+EXP_SPEC = DigitSpec()
+
 # bands relative to the label match (centre x, y), reference coordinates
 EXP_DX = (LABEL_HALF_W + 3, LABEL_HALF_W + 110)
 EXP_DY = (-14, 14)
@@ -81,31 +101,33 @@ def green_mask(band_bgr: np.ndarray) -> np.ndarray:
     return cv2.inRange(cv2.cvtColor(band_bgr, cv2.COLOR_BGR2HSV), GREEN_LO, GREEN_HI)
 
 
-def glyph_components(mask: np.ndarray) -> list[tuple[int, int, int, int]] | None:
+def glyph_components(mask: np.ndarray, spec: DigitSpec = EXP_SPEC
+                     ) -> list[tuple[int, int, int, int]] | None:
     """Digit-shaped components (x, y, w, h), left to right, up to the first wide gap.
 
     None if a digit-high component is wider than a glyph (two digits merged)."""
     n, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     comps = [tuple(int(v) for v in stats[i][:4]) for i in range(1, n)
-             if MIN_H <= stats[i][3] <= MAX_H and stats[i][4] >= MIN_AREA]
+             if spec.min_h <= stats[i][3] <= spec.max_h and stats[i][4] >= spec.min_area]
     comps.sort()
     kept: list[tuple[int, int, int, int]] = []
     for c in comps:
-        if kept and c[0] - (kept[-1][0] + kept[-1][2]) > MAX_GAP:
+        if kept and c[0] - (kept[-1][0] + kept[-1][2]) > spec.max_gap:
             break
         kept.append(c)
-    if any(c[2] > MAX_W for c in kept):
+    if any(c[2] > spec.max_w for c in kept):
         return None
-    return [c for c in kept if c[2] >= MIN_W]
+    return [c for c in kept if c[2] >= spec.min_w]
 
 
-def glyph_canvas(mask: np.ndarray, box: tuple[int, int, int, int]) -> np.ndarray | None:
-    """The component's bbox centred (not stretched) on a CANVAS_H x CANVAS_W canvas, or None."""
+def glyph_canvas(mask: np.ndarray, box: tuple[int, int, int, int],
+                 spec: DigitSpec = EXP_SPEC) -> np.ndarray | None:
+    """The component's bbox centred (not stretched) on a canvas_h x canvas_w canvas, or None."""
     x, y, w, h = box
-    if w > CANVAS_W or h > CANVAS_H:
+    if w > spec.canvas_w or h > spec.canvas_h:
         return None
-    canvas = np.zeros((CANVAS_H, CANVAS_W), np.uint8)
-    oy, ox = (CANVAS_H - h) // 2, (CANVAS_W - w) // 2
+    canvas = np.zeros((spec.canvas_h, spec.canvas_w), np.uint8)
+    oy, ox = (spec.canvas_h - h) // 2, (spec.canvas_w - w) // 2
     canvas[oy:oy + h, ox:ox + w] = mask[y:y + h, x:x + w]
     return canvas
 
@@ -123,33 +145,45 @@ def _score(canvas: np.ndarray, template: np.ndarray) -> float:
     return v if np.isfinite(v) else -1.0
 
 
-def read_glyph(canvas: np.ndarray, digits: dict[int, np.ndarray]) -> int | None:
+def read_glyph(canvas: np.ndarray, digits: dict[int, np.ndarray],
+               spec: DigitSpec = EXP_SPEC) -> int | None:
     scores = sorted(((_score(canvas, t), d) for d, t in digits.items()), reverse=True)
-    (best, digit), (second, _) = scores[0], scores[1]
-    if best < ACCEPT_SCORE or best - second < ACCEPT_MARGIN:
+    if not scores:
+        return None
+    best, digit = scores[0]
+    second = scores[1][0] if len(scores) > 1 else -1.0
+    if best < spec.accept_score or best - second < spec.accept_margin:
         return None
     return digit
 
 
-def read_number(mask_band: np.ndarray, digits: dict[int, np.ndarray] | None = None) -> int | None:
-    """Integer shown by the green digits in a binary mask band, or None if unsure."""
-    digits = _default_digits() if digits is None else digits
+def read_digits(mask_band: np.ndarray, glyphs: dict[int, np.ndarray],
+                spec: DigitSpec = EXP_SPEC) -> int | None:
+    """Integer shown by the glyphs in a binary mask band (any non-zero = ink), or None if unsure.
+
+    `glyphs` maps digit -> canvas-sized template; a digit without a template can never be read
+    (its glyph is rejected or, at worst, matches nothing confidently), so the number is None."""
     mask = (mask_band > 0).astype(np.uint8) * 255
-    comps = glyph_components(mask)
-    if not comps or len(comps) > MAX_DIGITS:
+    comps = glyph_components(mask, spec)
+    if not comps or len(comps) > spec.max_digits:
         return None
     text = ""
     for box in comps:
-        canvas = glyph_canvas(mask, box)
+        canvas = glyph_canvas(mask, box, spec)
         if canvas is None:
             return None
-        d = read_glyph(canvas, digits)
+        d = read_glyph(canvas, glyphs, spec)
         if d is None:
             return None
         text += str(d)
     if len(text) > 1 and text[0] == "0":
         return None
     return int(text)
+
+
+def read_number(mask_band: np.ndarray, digits: dict[int, np.ndarray] | None = None) -> int | None:
+    """Integer shown by the green EXP/damage digits in a binary mask band, or None if unsure."""
+    return read_digits(mask_band, _default_digits() if digits is None else digits, EXP_SPEC)
 
 
 def _band(frame: np.ndarray, x0: int, x1: int, y0: int, y1: int) -> np.ndarray | None:

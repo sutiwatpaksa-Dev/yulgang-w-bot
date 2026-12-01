@@ -68,6 +68,15 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     # white "EXP" label of the EXP/min box (D25), which moves with the HUD mode: hits 0.71-1.00
     # vs <= 0.38 on every other frame (threshold sits in the middle of that gap)
     "exp_label": TemplateSpec(0.6, (600, 560, 1000, 690), "white"),
+    # personal boss quest (D27) + the game's "better equipment" popup (D26); thresholds picked
+    # from the real-frame gap (hit vs best non-hit over every frame in tests/frames), see
+    # docs/decisions.md D27. boss_result_title/dungeon_result_title differ by text only.
+    "boss_result_title": TemplateSpec(0.8, (600, 250, 1000, 380), "none"),
+    "boss_fight_title": TemplateSpec(0.8, (20, 180, 370, 245), "white"),
+    "boss_page_def_label": TemplateSpec(0.8, (1150, 215, 1480, 275), "none"),
+    "guide_boss_text": TemplateSpec(0.6, (1080, 130, 1420, 215), "white"),
+    "equip_offer_button": TemplateSpec(0.8, (1000, 600, 1450, 800), "none"),
+    "equip_offer_close": TemplateSpec(0.8, (1300, 350, 1450, 480), "white"),
 }
 
 

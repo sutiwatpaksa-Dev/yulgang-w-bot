@@ -72,6 +72,16 @@ class BotConfig:
     event_go_window_s: float = 900.0
     dungeon_challenge_max_taps: int = 2  # "ท้าทาย" taps without entering = dungeon used up
     auto_idle_wake_s: float = 0.0  # 0 = off; else wake a continuous mode stuck at EXP 0 this long
+    # personal boss quest (D27)
+    boss_fight_max_s: float = 120.0  # enter tap -> result longer than this -> capture + halt (> 40)
+    boss_enter_max_taps: int = 2  # "เข้า" taps that never reach the fight -> halt
+    boss_def_margin: int = 0  # enter only when our DEF >= recommended DEF + margin
+    boss_def_unsure_max: int = 5  # polls with an unreadable DEF on the boss page before halting
+    # auto-equip of the game's "better equipment" popup (D26)
+    auto_equip: bool = True
+    equip_max_taps: int = 5  # "ใส่อุปกรณ์ทันที" taps within equip_window_s; more -> close the popup instead
+    equip_window_s: float = 300.0
+    equip_offer_close_max: int = 3  # closes in a row that never remove the popup -> halt
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
@@ -88,7 +98,9 @@ def _is_number(v: Any) -> bool:
 
 
 def _check_type(key: str, value: Any, expected: type) -> None:
-    if expected is float:
+    if expected is bool:
+        ok = isinstance(value, bool)
+    elif expected is float:
         ok = _is_number(value)
     elif expected is int:
         ok = isinstance(value, int) and not isinstance(value, bool)
@@ -127,15 +139,19 @@ def load_config(path: str | Path) -> BotConfig:
         _check_type("farm_monster", values["farm_monster"], str)
     for key in ("adb_port", "max_deaths_in_window", "ldplayer_index", "guide_max_repeats",
                 "load_fail_max_retries", "restart_free_count", "event_go_max",
-                "dungeon_challenge_max_taps"):
+                "dungeon_challenge_max_taps", "boss_enter_max_taps", "boss_def_margin",
+                "boss_def_unsure_max", "equip_max_taps", "equip_offer_close_max"):
         if key in values:
             _check_type(key, values[key], int)
+    if "auto_equip" in values:
+        _check_type("auto_equip", values["auto_equip"], bool)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
                 "adb_timeout_s", "boot_timeout_s", "unknown_back_s", "unknown_restart_s",
                 "map_open_max_s", "quest_tap_interval_s", "unknown_halt_s",
                 "load_fail_retry_wait_s", "restart_backoff_base_s", "restart_backoff_max_s",
                 "recovery_give_up_s", "guide_unknown_grace_s", "dungeon_max_s",
-                "event_go_window_s", "auto_idle_wake_s"):
+                "event_go_window_s", "auto_idle_wake_s", "boss_fight_max_s",
+                "equip_window_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -198,6 +214,14 @@ def load_config(path: str | Path) -> BotConfig:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.dungeon_max_s <= 300:
         raise ConfigError("dungeon_max_s: must be > 300 (the dungeon's own timer is 300 s)")
+    if cfg.boss_fight_max_s <= 40:
+        raise ConfigError("boss_fight_max_s: must be > 40 (a boss fight takes longer than that)")
+    for key in ("boss_enter_max_taps", "boss_def_unsure_max", "equip_max_taps",
+                "equip_window_s", "equip_offer_close_max"):
+        if getattr(cfg, key) <= 0:
+            raise ConfigError(f"{key}: must be > 0")
+    if cfg.boss_def_margin < 0:
+        raise ConfigError("boss_def_margin: must be >= 0")
     if cfg.auto_idle_wake_s < 0:
         raise ConfigError("auto_idle_wake_s: must be >= 0 (0 = off)")
     if cfg.ldplayer_index < 0:
