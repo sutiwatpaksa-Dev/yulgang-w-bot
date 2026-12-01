@@ -71,6 +71,7 @@ class BotConfig:
     event_go_max: int = 3  # "Go" taps on the activity popup within event_go_window_s before halting
     event_go_window_s: float = 900.0
     dungeon_challenge_max_taps: int = 2  # "ท้าทาย" taps without entering = dungeon used up
+    auto_idle_wake_s: float = 0.0  # 0 = off; else wake a continuous mode stuck at EXP 0 this long
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
@@ -134,7 +135,7 @@ def load_config(path: str | Path) -> BotConfig:
                 "map_open_max_s", "quest_tap_interval_s", "unknown_halt_s",
                 "load_fail_retry_wait_s", "restart_backoff_base_s", "restart_backoff_max_s",
                 "recovery_give_up_s", "guide_unknown_grace_s", "dungeon_max_s",
-                "event_go_window_s"):
+                "event_go_window_s", "auto_idle_wake_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -197,6 +198,8 @@ def load_config(path: str | Path) -> BotConfig:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.dungeon_max_s <= 300:
         raise ConfigError("dungeon_max_s: must be > 300 (the dungeon's own timer is 300 s)")
+    if cfg.auto_idle_wake_s < 0:
+        raise ConfigError("auto_idle_wake_s: must be >= 0 (0 = off)")
     if cfg.ldplayer_index < 0:
         raise ConfigError("ldplayer_index: must be >= 0")
     if not 0 < cfg.hp_low_ratio < 1:

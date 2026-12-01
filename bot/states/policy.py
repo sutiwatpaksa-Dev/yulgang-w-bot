@@ -49,6 +49,7 @@ class Policy:
         self._challenge_taps = 0
         self._dungeon_exhausted = False
         self._dungeon_since: float | None = None
+        self._idle_since: float | None = None  # AUTO_MODE with EXP 0 seen since (farm modes)
 
     @property
     def deaths_in_window(self) -> int:
@@ -71,6 +72,11 @@ class Policy:
         if (state is State.AUTO_MODE and self._quest_mode
                 and not self._dungeon_window_active(now)):  # never tap inside the dungeon
             return self._on_idle_continuous_mode()
+        if state is State.AUTO_MODE:
+            if self._farm_idle_expired(snap, now):
+                return self._on_idle_continuous_mode()
+        else:
+            self._idle_since = None
         if state is not State.GUIDE_HINT:
             self._guide_repeats = 0
             self._guide_unknown_since = None
@@ -168,6 +174,27 @@ class Policy:
             return [Capture("auto_mode_stuck"),
                     Halt("tapping the screen does not leave continuous mode: check by hand")]
         return [Tap(*self._cfg.point("wake_tap"), label="wake_tap"), Wait(1.5)]
+
+    def _farm_idle_expired(self, snap: Snapshot, now: float) -> bool:
+        """Farm modes (opt-in, D25): continuous mode that has shown EXP 0 for auto_idle_wake_s
+        means the character stands idle, so one tap wakes it. An unsure reading (no box, or a
+        value not yet confirmed) neither starts nor resets the timer; EXP > 0 resets it."""
+        wait = self._cfg.auto_idle_wake_s
+        if wait <= 0 or self._quest_mode or self._dungeon_window_active(now):
+            self._idle_since = None
+            return False
+        exp = snap.exp.exp_per_min if snap.exp is not None else None
+        if exp is None:
+            return False
+        if exp > 0:
+            self._idle_since = None
+            return False
+        if self._idle_since is None:
+            self._idle_since = now
+        if now - self._idle_since < wait:
+            return False
+        self._idle_since = now  # wait a full period before the next tap
+        return True
 
     def _on_guide_hint(self, snap: Snapshot, now: float) -> list[Action]:
         """Quest mode follows the game's own tutorial pointer ("แตะวิชายุทธ์", ...)."""

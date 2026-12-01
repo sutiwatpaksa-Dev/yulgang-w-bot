@@ -54,7 +54,8 @@ TRUTH = {
     "boss_challenge_row": ({"q2"}, None),
     "faction_choice": ({"mk1"}, None),
     "mount_choice_button": ({"mount1"}, None),
-    "event_popup_close": ({"event1", "quicklevel1"}, None),
+    # promo_ad1: a shop ad with the same kind of red X (the bot must close it, never tap Go)
+    "event_popup_close": ({"event1", "quicklevel1", "promo_ad1"}, None),
     "tap_to_continue_text": ({"tap1"}, None),
     "jigsaw_instruction": ({"jigsaw1"}, None),
     "quit_confirm_text": ({"quit1"}, None),

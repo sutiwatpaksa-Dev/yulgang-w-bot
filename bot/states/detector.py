@@ -6,6 +6,7 @@ import numpy as np
 
 from bot.states.types import Snapshot, State
 from bot.vision.bars import read_bar
+from bot.vision.exp_box import ExpReading, ExpStabilizer, read_exp_box
 from bot.vision.guide import find_guide_bubble
 
 # Checked in this order; the first template found decides the state. Dialogs that are drawn on
@@ -57,11 +58,23 @@ HUD_TEMPLATE ="hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
 
+EXP_STATES = (State.AUTO_MODE, State.IN_DUNGEON, State.FARMING)  # where the EXP box can show
+
+
 class Detector:
-    def __init__(self, library, package: str, guide_finder=find_guide_bubble):
+    def __init__(self, library, package: str, guide_finder=find_guide_bubble,
+                 exp_reader=read_exp_box):
         self._lib = library
         self._package = package
         self._guide_finder = guide_finder
+        self._exp_reader = exp_reader
+        self._exp_stable = ExpStabilizer()
+
+    def _read_exp(self, frame: np.ndarray, state: State) -> ExpReading | None:
+        if state not in EXP_STATES:
+            self._exp_stable.reset()
+            return None
+        return self._exp_stable.update(self._exp_reader(frame, self._lib))
 
     def detect(self, frame: np.ndarray, current_app: str | None) -> Snapshot:
         # A different app in front (launcher, system dialog) means the game is not running.
@@ -84,13 +97,16 @@ class Detector:
                     if go is not None:
                         matches[EVENT_GO] = go
                 # No HP/MP here: a dialog covers the HUD (and the HUD is red-tinted when dead).
-                return Snapshot(state, app=current_app, matches=matches)
+                return Snapshot(state, app=current_app, matches=matches,
+                                exp=self._read_exp(frame, state))
 
         m = self._lib.find(frame, HUD_TEMPLATE)
         if m is not None:
             matches[HUD_TEMPLATE] = m
             return Snapshot(State.FARMING, app=current_app, hp=read_bar(frame, "hp"),
-                            mp=read_bar(frame, "mp"), matches=matches)
+                            mp=read_bar(frame, "mp"), matches=matches,
+                            exp=self._read_exp(frame, State.FARMING))
+        self._exp_stable.reset()
         if self._is_flat(frame):
             return Snapshot(State.LOADING, app=current_app)
         return Snapshot(State.UNKNOWN, app=current_app)

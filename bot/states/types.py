@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum, auto
 
+from bot.vision.exp_box import ExpReading
 from bot.vision.templates import Match
 
 
@@ -46,6 +47,9 @@ class Snapshot:
     hp: float | None = None
     mp: float | None = None
     matches: dict[str, Match] = field(default_factory=dict)
+    # EXP/min + damage/s box (D25): only read in AUTO_MODE / IN_DUNGEON / FARMING; a field is
+    # None while unsure (needs two equal readings in a row)
+    exp: ExpReading | None = None
 
 
 # ---- actions: what the policy asks the executor to do --------------------------

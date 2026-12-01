@@ -65,6 +65,9 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "dungeon_page_title": TemplateSpec(0.85, (1150, 110, 1480, 210), "none"),
     "dungeon_timer_label": TemplateSpec(0.8, (550, 0, 1050, 130), "white"),
     "event_go_button": TemplateSpec(0.8, (1170, 320, 1360, 390), "none"),
+    # white "EXP" label of the EXP/min box (D25), which moves with the HUD mode: hits 0.71-1.00
+    # vs <= 0.38 on every other frame (threshold sits in the middle of that gap)
+    "exp_label": TemplateSpec(0.6, (600, 560, 1000, 690), "white"),
 }
 
 
