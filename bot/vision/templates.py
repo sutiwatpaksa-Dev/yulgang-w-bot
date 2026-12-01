@@ -57,6 +57,8 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "guide_skills_text": TemplateSpec(0.6, (1200, 480, 1500, 600), "white"),
     "event_popup_close": TemplateSpec(0.8, (1300, 60, 1560, 220), "white"),
     "boss_challenge_row": TemplateSpec(0.8, (1100, 560, 1500, 730), "white"),
+    # body text of the load-error dialog over the gate art (self 1.00 vs others <= 0.35)
+    "load_fail_text": TemplateSpec(0.85, (560, 380, 1040, 470), "none"),
 }
 
 

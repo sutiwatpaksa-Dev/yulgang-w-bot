@@ -141,7 +141,7 @@ EXPECTED_STATE = {
     "q0": State.QUEST_DETAIL, "q2": State.BOSS_PROMPT, "mk1": State.CHOICE_REQUIRED,
     "q1": State.CUTSCENE, "q3": State.FARMING, "mount1": State.MOUNT_CHOICE,
     "event1": State.EVENT_POPUP, "load1": State.LOADING,
-    "quit1": State.QUIT_CONFIRM, "skill0": State.GUIDE_HINT, "mk2": State.GUIDE_HINT,
+    "quit1": State.QUIT_CONFIRM, "loadfail1": State.LOAD_FAILED, "skill0": State.GUIDE_HINT, "mk2": State.GUIDE_HINT,
     "mk5": State.GUIDE_HINT, "jigsaw1": State.JIGSAW, "tap1": State.TAP_TO_CONTINUE, "menu1": State.MENU_SCREEN,
 }
 
@@ -168,6 +168,14 @@ def test_real_frame_state(name):
 ])
 def test_guide_bubble_priority(present, expected):
     assert detect(present, guide=True).state is expected
+
+
+def test_load_failed_dialog_outranks_the_loading_gate_art_and_announcement():
+    assert detect({"load_fail_text"}).state is State.LOAD_FAILED
+    assert detect({"load_fail_text", "loading_gate_art"}).state is State.LOAD_FAILED
+    assert detect({"load_fail_text", "announcement_title", "login_icons"}).state is State.LOAD_FAILED
+    assert detect({"revive_title", "load_fail_text"}).state is State.DEAD
+    assert detect({"quit_confirm_text", "load_fail_text"}).state is State.QUIT_CONFIRM
 
 
 def test_guide_bubble_position_is_exposed():

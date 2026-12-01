@@ -28,6 +28,7 @@ class State(Enum):
     QUIT_CONFIRM = auto()   # "ยืนยันออกจากเกมหรือไม่?": a Back press on the main screen opens it
     MOUNT_CHOICE = auto()   # free 30-min trial mount pick: tap the game's own "choose for me"
     CHOICE_REQUIRED = auto()  # permanent choice (e.g. faction): the bot never decides it
+    LOAD_FAILED = auto()    # "กำลังโหลดทรัพยากร" load-error dialog: tap retry (never exit)
     FARMING = auto()        # plain HUD, nothing blocking
     DISCONNECTED = auto()   # not detectable yet (screen never seen)
     CHALLENGE = auto()      # puzzle / human check, not detectable yet (never solved by the bot)

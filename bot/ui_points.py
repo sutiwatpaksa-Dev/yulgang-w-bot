@@ -24,5 +24,6 @@ DEFAULT_POINTS: dict[str, tuple[int, int]] = {
     "skills_button": (1553, 572),        # lower half of the "วิชายุทธ์" icon: LDPlayer's key-mapping overlay (e.g. "R") covers the upper half
     "quit_cancel": (653, 618),           # "เล่นต่อ" on "ยืนยันออกจากเกมหรือไม่?" (never the right one)
     "event_popup_close": (1455, 140),    # white X on promo/event banners (not their "ไป" button)
-    "mount_choice": (800, 770),          # "เลือกมันเลยละกัน" (game's own pick) on the mount screen
+    "load_retry": (940, 618),            # "รับซ้ำ" (retry) on the load-error dialog; NEVER the "ออก" (exit) button
+    "mount_choice": (800, 770),         # "เลือกมันเลยละกัน" (game's own pick) on the mount screen
 }

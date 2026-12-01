@@ -17,6 +17,8 @@ PRIORITY: list[tuple[str, State]] = [
     ("faction_choice", State.CHOICE_REQUIRED),
     # Opened by Back on the main screen; sits over everything, so it must be answered first.
     ("quit_confirm_text", State.QUIT_CONFIRM),
+    # Load-error dialog over the gate art (0% bar): without this it would read as LOADING.
+    ("load_fail_text", State.LOAD_FAILED),
     ("mount_choice_button", State.MOUNT_CHOICE),
     ("jigsaw_instruction", State.JIGSAW),
     # The game's "continuous mode" dims everything (popups included) and is the screen a long

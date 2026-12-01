@@ -38,6 +38,9 @@ class Policy:
         self._last_quest_tap: float | None = None
         self._guide_repeats = 0
         self._last_unknown_capture: float | None = None
+        self._loadfail_taps = 0
+        self._restarts = 0
+        self._failing_since: float | None = None
 
     @property
     def deaths_in_window(self) -> int:
@@ -57,12 +60,18 @@ class Policy:
             self._loading_since = None
         if state is not State.GUIDE_HINT:
             self._guide_repeats = 0
+        if state in (State.FARMING, State.AUTO_MODE):  # only a healthy screen ends a failure streak
+            self._loadfail_taps = 0
+            self._restarts = 0
+            self._failing_since = None
 
         if state in _DISMISS:
             button, wait = _DISMISS[state]
             return [Tap(*self._cfg.point(button), label=button), Wait(wait)]
         if state is State.NOT_RUNNING:
             return [StartApp(), Wait(GAME_LAUNCH_WAIT_S)]
+        if state is State.LOAD_FAILED:
+            return self._on_load_failed(now)
         if state is State.DEAD:
             return self._on_dead(now, new_death=prev is not State.DEAD)
         if state is State.CHOICE_REQUIRED:
@@ -107,7 +116,7 @@ class Policy:
         if state is State.LOADING:
             return self._on_loading(now)
         if state is State.DISCONNECTED:
-            return [Capture("disconnected"), *self._restart_game()]
+            return [Capture("disconnected"), *self._restart(now)]
         if state is State.CHALLENGE:
             # Never attempt to solve a human check; stop and let the user do it.
             return [Capture("challenge"),
@@ -206,7 +215,7 @@ class Policy:
         if elapsed >= self._cfg.unknown_restart_s:
             self._unknown_since = None  # next unknown screen is a new episode
             self._backed_out = False
-            return [Capture("unknown_restart"), *self._restart_game()]
+            return [Capture("unknown_restart"), *self._restart(now)]
         if elapsed >= self._cfg.unknown_back_s and not self._backed_out:
             self._backed_out = True
             return [Back(), Wait(2.0)]
@@ -219,12 +228,34 @@ class Policy:
             return []
         if now - self._loading_since >= self._cfg.unknown_restart_s:
             self._loading_since = None
-            return [Capture("loading_stuck"), *self._restart_game()]
+            return [Capture("loading_stuck"), *self._restart(now)]
         return []
 
-    @staticmethod
-    def _restart_game() -> list[Action]:
-        return [StopApp(), Wait(2.0), StartApp(), Wait(GAME_LAUNCH_WAIT_S)]
+    def _on_load_failed(self, now: float) -> list[Action]:
+        """Tap "retry" (never "exit"); after too many dialogs in a row restart the game."""
+        self._loadfail_taps += 1
+        if self._loadfail_taps >= self._cfg.load_fail_max_retries:
+            self._loadfail_taps = 0
+            return [Capture("load_fail"), *self._restart(now)]
+        return [Tap(*self._cfg.point("load_retry"), label="load_retry"),
+                Wait(self._cfg.load_fail_retry_wait_s)]
+
+    def _restart(self, now: float) -> list[Action]:
+        """Restart the game; the first few are immediate, later ones back off, and a failure
+        streak that lasts too long stops the bot instead of hammering the game forever."""
+        self._restarts += 1
+        if self._failing_since is None:
+            self._failing_since = now
+        cfg = self._cfg
+        if now - self._failing_since >= cfg.recovery_give_up_s:
+            return [Capture("recovery_gave_up"),
+                    Halt(f"the game did not recover for {now - self._failing_since:.0f}s "
+                         f"({self._restarts} restarts): check the emulator/network by hand")]
+        if self._restarts <= cfg.restart_free_count:
+            return [StopApp(), Wait(2.0), StartApp(), Wait(GAME_LAUNCH_WAIT_S)]
+        k = self._restarts - cfg.restart_free_count
+        delay = min(cfg.restart_backoff_base_s * 2 ** (k - 1), cfg.restart_backoff_max_s)
+        return [StopApp(), Wait(delay), StartApp(), Wait(GAME_LAUNCH_WAIT_S)]
 
     def _prune_deaths(self, now: float) -> None:
         cutoff = now - self._cfg.death_window_s

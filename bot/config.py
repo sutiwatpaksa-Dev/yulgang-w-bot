@@ -60,6 +60,12 @@ class BotConfig:
     map_open_max_s: float = 15.0  # map window left open this long -> close it
     guide_max_repeats: int = 12  # same guide bubble tapped this many times in a row -> halt
     quest_tap_interval_s: float = 15.0  # quest mode: how often to tap the quest tracker
+    load_fail_max_retries: int = 3  # "retry" taps on the load-error dialog before restarting the game
+    load_fail_retry_wait_s: float = 10.0  # wait after tapping retry
+    restart_free_count: int = 2  # first N restarts of a failure streak have no back-off
+    restart_backoff_base_s: float = 60.0  # later restarts wait base * 2**(k-1) ...
+    restart_backoff_max_s: float = 900.0  # ... capped here
+    recovery_give_up_s: float = 10800.0  # failing this long without a healthy screen -> halt
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
@@ -113,12 +119,15 @@ def load_config(path: str | Path) -> BotConfig:
             _check_type(key, values[key], str)
     if values.get("farm_monster") is not None:
         _check_type("farm_monster", values["farm_monster"], str)
-    for key in ("adb_port", "max_deaths_in_window", "ldplayer_index", "guide_max_repeats"):
+    for key in ("adb_port", "max_deaths_in_window", "ldplayer_index", "guide_max_repeats",
+                "load_fail_max_retries", "restart_free_count"):
         if key in values:
             _check_type(key, values[key], int)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
                 "adb_timeout_s", "boot_timeout_s", "unknown_back_s", "unknown_restart_s",
-                "map_open_max_s", "quest_tap_interval_s", "unknown_halt_s"):
+                "map_open_max_s", "quest_tap_interval_s", "unknown_halt_s",
+                "load_fail_retry_wait_s", "restart_backoff_base_s", "restart_backoff_max_s",
+                "recovery_give_up_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -166,6 +175,16 @@ def load_config(path: str | Path) -> BotConfig:
         raise ConfigError("unknown_restart_s: must be greater than unknown_back_s")
     if cfg.guide_max_repeats <= 0:
         raise ConfigError("guide_max_repeats: must be > 0")
+    for key in ("load_fail_max_retries", "load_fail_retry_wait_s", "restart_backoff_base_s",
+                "restart_backoff_max_s", "recovery_give_up_s"):
+        if getattr(cfg, key) <= 0:
+            raise ConfigError(f"{key}: must be > 0")
+    if cfg.restart_free_count < 0:
+        raise ConfigError("restart_free_count: must be >= 0")
+    if cfg.restart_backoff_max_s < cfg.restart_backoff_base_s:
+        raise ConfigError("restart_backoff_max_s: must be >= restart_backoff_base_s")
+    if cfg.recovery_give_up_s <= cfg.restart_backoff_max_s:
+        raise ConfigError("recovery_give_up_s: must be greater than restart_backoff_max_s")
     if cfg.ldplayer_index < 0:
         raise ConfigError("ldplayer_index: must be >= 0")
     if not 0 < cfg.hp_low_ratio < 1:

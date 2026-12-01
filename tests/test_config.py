@@ -165,6 +165,36 @@ def test_on_unknown_setting(tmp_path):
         load_config(write(tmp_path, MINIMAL + "    unknown_halt_s: 0\n"))
 
 
+def test_restart_and_load_fail_defaults(tmp_path):
+    cfg = load_config(write(tmp_path, MINIMAL))
+    assert (cfg.load_fail_max_retries, cfg.load_fail_retry_wait_s) == (3, 10.0)
+    assert (cfg.restart_free_count, cfg.restart_backoff_base_s) == (2, 60.0)
+    assert (cfg.restart_backoff_max_s, cfg.recovery_give_up_s) == (900.0, 10800.0)
+
+
+@pytest.mark.parametrize("key,bad", [
+    ("load_fail_max_retries", "'3'"), ("load_fail_max_retries", "2.5"),
+    ("load_fail_max_retries", "0"), ("load_fail_max_retries", "-1"),
+    ("load_fail_retry_wait_s", "x"), ("load_fail_retry_wait_s", "0"),
+    ("restart_free_count", "1.5"), ("restart_free_count", "-1"),
+    ("restart_backoff_base_s", "abc"), ("restart_backoff_base_s", "0"),
+    ("restart_backoff_max_s", "abc"), ("restart_backoff_max_s", "30"),  # < base (60)
+    ("recovery_give_up_s", "abc"), ("recovery_give_up_s", "0"),
+    ("recovery_give_up_s", "900"),  # must exceed restart_backoff_max_s
+])
+def test_restart_and_load_fail_keys_validated(tmp_path, key, bad):
+    with pytest.raises(ConfigError, match=key):
+        load_config(write(tmp_path, MINIMAL + f"    {key}: {bad}\n"))
+
+
+def test_restart_free_count_may_be_zero_and_limits_accept_valid_values(tmp_path):
+    cfg = load_config(write(tmp_path, MINIMAL + "    restart_free_count: 0\n"
+                                                "    restart_backoff_base_s: 30\n"
+                                                "    restart_backoff_max_s: 30\n"
+                                                "    recovery_give_up_s: 60\n"))
+    assert cfg.restart_free_count == 0 and cfg.restart_backoff_max_s == 30.0
+
+
 def test_ld_tool_paths_follow_the_style_of_ldplayer_path(tmp_path):
     from bot.config import ld_tool
     assert ld_tool(r"D:\LDPlayer\LDPlayer9", "adb.exe") == r"D:\LDPlayer\LDPlayer9\adb.exe"

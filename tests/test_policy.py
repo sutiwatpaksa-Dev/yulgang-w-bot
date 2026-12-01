@@ -423,3 +423,146 @@ def test_recover_mode_never_halts_on_unknown_screens():
     p.decide(snap(State.UNKNOWN))
     clock.t = 15
     assert not any(isinstance(a, Halt) for a in p.decide(snap(State.UNKNOWN)))
+
+
+# ---- load-failed dialog + restart back-off -------------------------------------------------
+
+def starts(actions):
+    return sum(isinstance(a, StartApp) for a in actions)
+
+
+def waits(actions):
+    return [a.seconds for a in actions if isinstance(a, Wait)]
+
+
+def test_load_failed_taps_retry_and_never_exit_or_close():
+    from bot.ui_points import DEFAULT_POINTS
+    p, cfg, _ = make()
+    for _ in range(2):
+        actions = p.decide(snap(State.LOAD_FAILED))
+        assert taps(actions) == [cfg.point("load_retry")] == [(940, 618)]
+        x, _y = taps(actions)[0]
+        assert x > 800  # the "ออก" (exit) button is on the left: never tapped
+        assert any(isinstance(a, Wait) for a in actions)
+        assert not any(isinstance(a, (StopApp, StartApp, Back)) for a in actions)
+    # no tap point anywhere near the exit button (~658, 618)
+    assert not any(abs(x - 658) < 60 and abs(y - 618) < 40
+                   for name, (x, y) in DEFAULT_POINTS.items() if name != "quit_cancel")
+
+
+def test_load_failed_retry_wait_comes_from_config():
+    p, _, _ = make(load_fail_retry_wait_s=7.0)
+    assert waits(p.decide(snap(State.LOAD_FAILED))) == [7.0]
+
+
+def test_load_failed_escalates_to_a_restart_on_the_third_dialog():
+    p, cfg, _ = make()
+    for _ in range(2):
+        assert taps(p.decide(snap(State.LOAD_FAILED))) == [cfg.point("load_retry")]
+    third = p.decide(snap(State.LOAD_FAILED))
+    assert kinds(third)[:4] == ["Capture", "StopApp", "Wait", "StartApp"]
+    assert third[0].reason == "load_fail" and taps(third) == []
+    # counter was reset: the next dialog taps retry again
+    assert taps(p.decide(snap(State.LOAD_FAILED))) == [cfg.point("load_retry")]
+
+
+def test_load_fail_count_survives_the_cold_start_loop():
+    p, cfg, _ = make()
+    for s in (State.LOAD_FAILED, State.ANNOUNCEMENT, State.LOGIN_ENTER):
+        p.decide(snap(s))
+    second = p.decide(snap(State.LOAD_FAILED))
+    assert taps(second) == [cfg.point("load_retry")]  # 2nd dialog: still a retry
+    assert starts(p.decide(snap(State.LOAD_FAILED))) == 1  # 3rd: restart
+
+
+@pytest.mark.parametrize("healthy", [State.FARMING, State.AUTO_MODE])
+def test_healthy_state_resets_the_load_fail_count(healthy):
+    p, cfg, _ = make()
+    p.decide(snap(State.LOAD_FAILED))
+    p.decide(snap(State.LOAD_FAILED))
+    p.decide(snap(healthy))
+    for _ in range(2):
+        assert taps(p.decide(snap(State.LOAD_FAILED))) == [cfg.point("load_retry")]
+
+
+def test_first_restarts_have_no_backoff():
+    p, _, clock = make()
+    for i in range(2):
+        clock.t = i * 100
+        actions = p.decide(snap(State.DISCONNECTED))
+        assert kinds(actions) == ["Capture", "StopApp", "Wait", "StartApp", "Wait"]
+        assert waits(actions) == [2.0, 30.0]
+
+
+def test_restart_backoff_doubles_and_caps():
+    p, _, clock = make(recovery_give_up_s=1e9)
+    seen = []
+    for i in range(8):
+        clock.t = i * 100
+        actions = p.decide(snap(State.DISCONNECTED))
+        if i >= 2:
+            assert kinds(actions) == ["Capture", "StopApp", "Wait", "StartApp", "Wait"]
+            seen.append(waits(actions))
+    assert seen == [[60.0, 30.0], [120.0, 30.0], [240.0, 30.0], [480.0, 30.0],
+                    [900.0, 30.0], [900.0, 30.0]]
+
+
+def test_load_fail_restart_and_loading_restart_share_one_counter():
+    p, _, clock = make(restart_free_count=1, unknown_restart_s=90.0)
+    for _ in range(3):
+        p.decide(snap(State.LOAD_FAILED))  # 3rd one is restart #1 (free)
+    clock.t = 10
+    p.decide(snap(State.LOADING))  # starts the loading timer
+    clock.t = 200
+    actions = p.decide(snap(State.LOADING))  # restart #2: backed off
+    assert actions[0].reason == "loading_stuck" and 60.0 in waits(actions)
+
+
+def test_unknown_restart_in_recover_mode_counts_towards_backoff():
+    p, _, clock = make(on_unknown="recover", restart_free_count=0)
+    p.decide(snap(State.UNKNOWN))
+    clock.t = 100
+    actions = p.decide(snap(State.UNKNOWN))
+    assert actions[0].reason == "unknown_restart" and 60.0 in waits(actions)
+
+
+def test_farming_resets_the_restart_counter():
+    p, _, clock = make()
+    for i in range(3):
+        clock.t = i * 100
+        p.decide(snap(State.DISCONNECTED))
+    p.decide(snap(State.AUTO_MODE))
+    clock.t = 400
+    assert waits(p.decide(snap(State.DISCONNECTED))) == [2.0, 30.0]
+
+
+def test_gives_up_after_recovery_give_up_s_of_failures():
+    p, _, clock = make(recovery_give_up_s=3600.0)
+    p.decide(snap(State.DISCONNECTED))
+    clock.t = 3599
+    assert not any(isinstance(a, Halt) for a in p.decide(snap(State.DISCONNECTED)))
+    clock.t = 3600
+    actions = p.decide(snap(State.DISCONNECTED))
+    assert any(isinstance(a, Halt) for a in actions)
+    assert "recovery_gave_up" in [a.reason for a in actions if isinstance(a, Capture)]
+    assert starts(actions) == 0
+
+
+def test_failures_with_a_healthy_spell_between_never_give_up():
+    p, _, clock = make(recovery_give_up_s=3600.0)
+    p.decide(snap(State.DISCONNECTED))
+    clock.t = 3000
+    p.decide(snap(State.FARMING))
+    clock.t = 6000
+    assert not any(isinstance(a, Halt) for a in p.decide(snap(State.DISCONNECTED)))
+
+
+def test_two_and_a_half_hours_of_failures_neither_halt_nor_hammer_the_game():
+    p, _, clock = make()
+    start_count = 0
+    while clock.t < 2.5 * 3600:
+        actions = p.decide(snap(State.DISCONNECTED))
+        assert not any(isinstance(a, Halt) for a in actions)
+        start_count += starts(actions)
+        clock.t += sum(waits(actions)) + 1.5
+    assert 0 < start_count < 20
