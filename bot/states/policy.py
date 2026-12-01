@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Callable
 
 from bot.config import BotConfig
+from bot.states.detector import PROMO_MONEY, PROMO_X
 from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, State, StopApp,
                               Tap, Wait)
 
@@ -61,6 +62,11 @@ class Policy:
         self._chapter_since: float | None = None
         self._skin_taps: list[float] = []
         self._skin_no_button_since: float | None = None
+        # promo / event windows (D29): (time, X template or "" for a Back, x, y) per close
+        self._promo_closes: list[tuple[float, str, int, int]] = []
+        self._last_promo: float | None = None
+        self._promo_captured: set[str] = set()  # capture reasons already taken this episode
+        self._promo_backs = 0
 
     @property
     def deaths_in_window(self) -> int:
@@ -86,6 +92,9 @@ class Policy:
             self._chapter_since = None
         if state is not State.SKIN_REWARD:
             self._skin_no_button_since = None
+        if state is not State.PROMO_WINDOW:
+            self._promo_captured.clear()  # the next promo window is a new episode
+            self._promo_backs = 0
         if state is not State.AUTO_MODE:
             self._auto_wakes = 0
         if (state is State.AUTO_MODE and self._quest_mode
@@ -130,6 +139,8 @@ class Policy:
             return self._on_chapter_title(now)
         if state is State.SKIN_REWARD:
             return self._on_skin_reward(snap, now)
+        if state is State.PROMO_WINDOW:
+            return self._on_promo_window(snap, now)
         if state is State.IN_BOSS_FIGHT:
             return self._on_in_boss_fight(now)
         if state is State.BOSS_RESULT:
@@ -409,11 +420,64 @@ class Policy:
         self._skin_taps.append(now)
         return [Tap(btn.x, btn.y, label="skin_reward_confirm"), Wait(2.0)]
 
+    def _capture_once(self, reason: str) -> list[Action]:
+        """A Capture for this promo episode, only the first time `reason` is seen in it."""
+        if reason in self._promo_captured:
+            return []
+        self._promo_captured.add(reason)
+        return [Capture(reason)]
+
+    def _promo_halt(self, reason: str, why: str) -> list[Action]:
+        return [Capture(reason), Halt(why)]
+
+    def _on_promo_window(self, snap: Snapshot, now: float) -> list[Action]:
+        """D29: a shop/event/reward window. The ONLY thing ever tapped is the close-X where its
+        template matched this very frame: never a remembered point, never a button or row of the
+        window ("ไป", "รับ", "เปิด US$..", "ซื้อ"). No X = no tap."""
+        cfg = self._cfg
+        self._last_promo = now
+        if self._dungeon_window_active(now):
+            # A match here is a false positive on the in-fight "ออก": keep a picture, tap nothing.
+            return self._capture_once("promo_in_dungeon")
+        out: list[Action] = []
+        if any(n in snap.matches for n in PROMO_MONEY):
+            out += self._capture_once("promo_purchase")  # a paid offer: look at it later
+        self._promo_closes = [c for c in self._promo_closes
+                              if now - c[0] < cfg.promo_chain_window_s]
+        if len(self._promo_closes) + 1 > cfg.promo_chain_max:
+            return out + self._promo_halt(
+                "promo_chain", f"{len(self._promo_closes)} promo closes within "
+                f"{cfg.promo_chain_window_s:.0f}s (limit {cfg.promo_chain_max}): check by hand")
+        name = next((n for n in PROMO_X if n in snap.matches), None)
+        if name is None:
+            if self._promo_backs >= cfg.promo_back_max:
+                return out + self._promo_halt(
+                    "promo_no_close", "a promo window is open but no close button was found: "
+                    "close it by hand")
+            self._promo_backs += 1
+            self._promo_closes.append((now, "", 0, 0))
+            return out + [Back(), Wait(cfg.promo_close_wait_s)]
+        m = snap.matches[name]
+        run = 1  # taps in a row on the same X (same template, within 10 px), this one included
+        for _, n, x, y in reversed(self._promo_closes):
+            if n == name and abs(x - m.x) <= 10 and abs(y - m.y) <= 10:
+                run += 1
+            else:
+                break
+        if run > cfg.promo_same_close_max:
+            return out + self._promo_halt(
+                "promo_same_close", f"the same close button was tapped {run - 1} times in a row "
+                "and the window is still open: check by hand")
+        self._promo_closes.append((now, name, m.x, m.y))
+        return out + [Tap(m.x, m.y, label="promo_close"), Wait(cfg.promo_close_wait_s)]
+
     def _on_farming(self, now: float) -> list[Action]:
         if not self._quest_mode:
             return []
         if self._dungeon_window_active(now):
             return []  # inside / just after the dungeon: the quest panel is not reachable
+        if self._last_promo is not None and now - self._last_promo < self._cfg.promo_settle_s:
+            return []  # a promo window was just closed: let the screen settle first
         last = self._last_quest_tap
         if last is not None and now - last < self._cfg.quest_tap_interval_s:
             return []
@@ -458,7 +522,11 @@ class Policy:
         return []
 
     def _on_unknown(self, now: float) -> list[Action]:
-        if self._dungeon_window_active(now):
+        recent_promo = (self._last_promo is not None
+                        and now - self._last_promo < self._cfg.promo_unknown_grace_s)
+        if recent_promo or self._dungeon_window_active(now):
+            # Promo chain: the screen between two windows is not an "unknown screen" yet.
+            # In the dungeon a Back could open a leave-dungeon dialog.
             # A Back here could open a leave-dungeon dialog: keep a picture, press nothing.
             last = self._last_unknown_capture
             if last is None or now - last >= UNKNOWN_CAPTURE_COOLDOWN_S:

@@ -38,6 +38,12 @@ PRIORITY: list[tuple[str, State]] = [
     # boss_result_title and dungeon_result_title differ by their text only.
     ("boss_result_title", State.BOSS_RESULT),
     ("boss_fight_title", State.IN_BOSS_FIGHT),
+    # D29: shop/event windows with their own close-X. The big (white) X and the cloud-bot X are
+    # unique art, so they sit here, above the HUD/menu cues; the round-gold "dialog" X is the
+    # generic close button of every dialog (announcement, quick-use, quit, quest detail ...), so
+    # it is the LAST entry below. Money cues (US$ / "ซื้อ") never decide a state.
+    ("promo_close_big", State.PROMO_WINDOW),
+    ("promo_close_cloud", State.PROMO_WINDOW),
     # The game's "continuous mode" dims everything (popups included) and is the screen a long
     # farm is expected to sit on, so it outranks popups and the HUD.
     ("auto_mode_title", State.AUTO_MODE),
@@ -67,6 +73,9 @@ PRIORITY: list[tuple[str, State]] = [
     # Full-screen menus share this back arrow with the character-select screen (listed above,
     # so it wins there). Sits low so dialogs/popups on top of a menu are handled first.
     ("menu_back_arrow", State.MENU_SCREEN),
+    # Last: only a window that no known screen claims (a known dialog with this X keeps its own
+    # state); still above the plain-HUD fallback, so a promo window over the HUD is caught.
+    ("promo_close_dialog", State.PROMO_WINDOW),
 ]
 GUIDE = "guide_bubble"
 # Bubble texts the bot knows how to act on (see Policy.GUIDE_TARGETS). The pink bubble only
@@ -75,6 +84,10 @@ GUIDE_TEXTS = ("guide_skills_text", "guide_boss_text")
 EVENT_GO = "event_go_button"  # the popup's first-row "ไป" button (looked up only in EVENT_POPUP)
 EQUIP_CLOSE = "equip_offer_close"  # the offer's X (identical to the quick-use X: only looked up in EQUIP_OFFER)
 SKIN_BUTTON = "skin_reward_button"  # "ยืนยัน" of the skin reward (looked up only in SKIN_REWARD)
+# D29: the X buttons of a promo window in tap-preference order, and the money cues that only
+# make the policy keep a picture (both looked up only in PROMO_WINDOW).
+PROMO_X = ("promo_close_dialog", "promo_close_big", "promo_close_cloud")
+PROMO_MONEY = ("promo_price_usd", "promo_buy_button")
 HUD_TEMPLATE ="hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
@@ -133,6 +146,12 @@ class Detector:
                     go = self._lib.find(frame, EVENT_GO)
                     if go is not None:
                         matches[EVENT_GO] = go
+                if state is State.PROMO_WINDOW:
+                    for extra in (*PROMO_X, *PROMO_MONEY):
+                        if extra not in matches:
+                            em = self._lib.find(frame, extra)
+                            if em is not None:
+                                matches[extra] = em
                 # No HP/MP here: a dialog covers the HUD (and the HUD is red-tinted when dead).
                 return Snapshot(state, app=current_app, matches=matches,
                                 exp=self._read_exp(frame, state),

@@ -88,6 +88,13 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "chapter_title_label": TemplateSpec(0.6, (500, 90, 1100, 160), "white"),
     "skin_reward_title": TemplateSpec(0.6, (850, 200, 1450, 290), "white"),
     "skin_reward_button": TemplateSpec(0.6, (600, 740, 1000, 880), "white"),
+    # D29: close-X of promo/event windows (the only thing the bot may tap there) and the money
+    # cues (US$ price / "ซื้อ") that only make it keep a picture. Thresholds: see D29.
+    "promo_close_big": TemplateSpec(0.78, (1420, 50, 1580, 190), "none"),
+    "promo_close_dialog": TemplateSpec(0.85, (1050, 60, 1560, 320), "none"),
+    "promo_close_cloud": TemplateSpec(0.7, (1190, 120, 1360, 270), "white"),
+    "promo_price_usd": TemplateSpec(0.7, (600, 700, 1200, 860), "none"),
+    "promo_buy_button": TemplateSpec(0.75, (600, 560, 1000, 720), "none"),
 }
 
 

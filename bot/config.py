@@ -86,6 +86,14 @@ class BotConfig:
     chapter_title_max_s: float = 30.0  # the card normally vanishes in ~5 s; longer -> capture + halt
     skin_reward_max_taps: int = 4  # confirm taps within skin_reward_window_s before halting
     skin_reward_window_s: float = 60.0
+    # D29: promo / event windows: the bot taps only the matched close-X, with guards
+    promo_close_wait_s: float = 1.5  # wait after tapping the X
+    promo_chain_max: int = 12  # closes (and Backs) within promo_chain_window_s before halting
+    promo_chain_window_s: float = 180.0
+    promo_same_close_max: int = 3  # same X (same template, +-10 px) tapped this often in a row -> halt
+    promo_back_max: int = 2  # Back presses on a promo window with no X found, then halt
+    promo_unknown_grace_s: float = 10.0  # UNKNOWN this soon after a promo is not an "unknown screen"
+    promo_settle_s: float = 3.0  # quest mode: wait this long after a promo before the next panel tap
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
@@ -145,7 +153,8 @@ def load_config(path: str | Path) -> BotConfig:
                 "load_fail_max_retries", "restart_free_count", "event_go_max",
                 "dungeon_challenge_max_taps", "boss_enter_max_taps", "boss_def_margin",
                 "boss_def_unsure_max", "equip_max_taps", "equip_offer_close_max",
-                "skin_reward_max_taps"):
+                "skin_reward_max_taps", "promo_chain_max", "promo_same_close_max",
+                "promo_back_max"):
         if key in values:
             _check_type(key, values[key], int)
     if "auto_equip" in values:
@@ -156,7 +165,9 @@ def load_config(path: str | Path) -> BotConfig:
                 "load_fail_retry_wait_s", "restart_backoff_base_s", "restart_backoff_max_s",
                 "recovery_give_up_s", "guide_unknown_grace_s", "dungeon_max_s",
                 "event_go_window_s", "auto_idle_wake_s", "boss_fight_max_s",
-                "equip_window_s", "chapter_title_max_s", "skin_reward_window_s"):
+                "equip_window_s", "chapter_title_max_s", "skin_reward_window_s",
+                "promo_close_wait_s", "promo_chain_window_s", "promo_unknown_grace_s",
+                "promo_settle_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -226,6 +237,12 @@ def load_config(path: str | Path) -> BotConfig:
                 "skin_reward_max_taps", "skin_reward_window_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
+    for key in ("promo_close_wait_s", "promo_chain_max", "promo_chain_window_s",
+                "promo_same_close_max", "promo_unknown_grace_s", "promo_settle_s"):
+        if getattr(cfg, key) <= 0:
+            raise ConfigError(f"{key}: must be > 0")
+    if cfg.promo_back_max < 0:
+        raise ConfigError("promo_back_max: must be >= 0")
     if cfg.boss_def_margin < 0:
         raise ConfigError("boss_def_margin: must be >= 0")
     if cfg.auto_idle_wake_s < 0:
