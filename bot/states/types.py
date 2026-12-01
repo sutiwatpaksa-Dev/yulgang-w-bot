@@ -37,6 +37,8 @@ class State(Enum):
     IN_BOSS_FIGHT = auto()  # inside the boss fight (white "บอสส่วนตัว" panel): never tap anything
     BOSS_RESULT = auto()    # "ชัยชนะ" result dialog after the boss fight
     EQUIP_OFFER = auto()    # the game's "better equipment" popup ("ใส่อุปกรณ์ทันที"), D26
+    CHAPTER_TITLE = auto()  # full-screen "บทที่ N" chapter card: wait, it goes away by itself (D28)
+    SKIN_REWARD = auto()    # "ได้รับสกินอาวุธใหม่" reward: tap its own "ยืนยัน" button (D28)
     FARMING = auto()        # plain HUD, nothing blocking
     DISCONNECTED = auto()   # not detectable yet (screen never seen)
     CHALLENGE = auto()      # puzzle / human check, not detectable yet (never solved by the bot)

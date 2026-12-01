@@ -24,6 +24,9 @@ PRIORITY: list[tuple[str, State]] = [
     # The game's "better equipment" popup (D26) opens over the boss result, the character
     # screen, ...: above every other cue so the bot answers it first (equip / close it).
     ("equip_offer_button", State.EQUIP_OFFER),
+    # D28: full-screen cards. Below the dialogs above, above the cutscene/menu/guide cues.
+    ("chapter_title_label", State.CHAPTER_TITLE),
+    ("skin_reward_title", State.SKIN_REWARD),
     ("mount_choice_button", State.MOUNT_CHOICE),
     ("jigsaw_instruction", State.JIGSAW),
     # EXP dungeon (D24). Inside it the "ออก" exit button lies in cutscene_skip's ROI, so these
@@ -48,6 +51,8 @@ PRIORITY: list[tuple[str, State]] = [
     ("boss_page_def_label", State.BOSS_PAGE),
     ("quest_follow_button", State.QUEST_DETAIL),
     ("boss_challenge_row", State.BOSS_PROMPT),
+    # the same row, faded in under the "ยินดีด้วยได้รับอุปกรณ์ใหม่" banner (text peaks ~190, not 200+)
+    ("boss_challenge_row_dim", State.BOSS_PROMPT),
     ("event_popup_close", State.EVENT_POPUP),
     ("quick_use_title", State.POPUP_QUICKUSE),
     ("map_globe", State.MAP_OPEN),
@@ -69,6 +74,7 @@ GUIDE = "guide_bubble"
 GUIDE_TEXTS = ("guide_skills_text", "guide_boss_text")
 EVENT_GO = "event_go_button"  # the popup's first-row "ไป" button (looked up only in EVENT_POPUP)
 EQUIP_CLOSE = "equip_offer_close"  # the offer's X (identical to the quick-use X: only looked up in EQUIP_OFFER)
+SKIN_BUTTON = "skin_reward_button"  # "ยืนยัน" of the skin reward (looked up only in SKIN_REWARD)
 HUD_TEMPLATE ="hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
@@ -119,6 +125,10 @@ class Detector:
                     close = self._lib.find(frame, EQUIP_CLOSE)
                     if close is not None:
                         matches[EQUIP_CLOSE] = close
+                if state is State.SKIN_REWARD:
+                    btn = self._lib.find(frame, SKIN_BUTTON)
+                    if btn is not None:
+                        matches[SKIN_BUTTON] = btn
                 if state is State.EVENT_POPUP:
                     go = self._lib.find(frame, EVENT_GO)
                     if go is not None:

@@ -57,6 +57,10 @@ class Policy:
         # auto-equip (D26)
         self._equip_taps: list[float] = []
         self._equip_closes = 0
+        # chapter card + skin reward (D28)
+        self._chapter_since: float | None = None
+        self._skin_taps: list[float] = []
+        self._skin_no_button_since: float | None = None
 
     @property
     def deaths_in_window(self) -> int:
@@ -78,6 +82,10 @@ class Policy:
             self._boss_def_unsure = 0
         if state is not State.EQUIP_OFFER:
             self._equip_closes = 0
+        if state is not State.CHAPTER_TITLE:
+            self._chapter_since = None
+        if state is not State.SKIN_REWARD:
+            self._skin_no_button_since = None
         if state is not State.AUTO_MODE:
             self._auto_wakes = 0
         if (state is State.AUTO_MODE and self._quest_mode
@@ -118,6 +126,10 @@ class Policy:
             return self._on_dungeon_page(now)
         if state is State.EQUIP_OFFER:
             return self._on_equip_offer(snap, now)
+        if state is State.CHAPTER_TITLE:
+            return self._on_chapter_title(now)
+        if state is State.SKIN_REWARD:
+            return self._on_skin_reward(snap, now)
         if state is State.IN_BOSS_FIGHT:
             return self._on_in_boss_fight(now)
         if state is State.BOSS_RESULT:
@@ -364,6 +376,39 @@ class Policy:
         x, y = (m.x, m.y) if m else cfg.point("equip_offer_close")
         return [Tap(x, y, label="equip_offer_close"), Wait(1.5)]
 
+    def _on_chapter_title(self, now: float) -> list[Action]:
+        """D28: the "บทที่ N" card goes away by itself (~5 s): never tap, never Back."""
+        if self._chapter_since is None:
+            self._chapter_since = now
+        if now - self._chapter_since > self._cfg.chapter_title_max_s:
+            return [Capture("chapter_title_stuck"),
+                    Halt(f"the chapter title card stayed longer than "
+                         f"{self._cfg.chapter_title_max_s:.0f}s: check the screen by hand")]
+        return []
+
+    def _on_skin_reward(self, snap: Snapshot, now: float) -> list[Action]:
+        """D28: acknowledge the new-weapon-skin reward by tapping its "ยืนยัน" button where the
+        template matched (never a remembered point); no match = no tap. Loops are cut by a guard."""
+        cfg = self._cfg
+        btn = snap.matches.get("skin_reward_button")
+        if btn is None:
+            # Title seen but no button: never guess a tap, but do not hang silently forever.
+            if self._skin_no_button_since is None:
+                self._skin_no_button_since = now
+            if now - self._skin_no_button_since > cfg.skin_reward_window_s:
+                return [Capture("skin_reward_no_button"),
+                        Halt("the new-skin reward screen is open but its confirm button was "
+                             "not found: check the screen by hand")]
+            return []
+        self._skin_no_button_since = None
+        self._skin_taps = [t for t in self._skin_taps if now - t < cfg.skin_reward_window_s]
+        if len(self._skin_taps) >= cfg.skin_reward_max_taps:
+            return [Capture("skin_reward_stuck"),
+                    Halt(f"the skin reward was confirmed {len(self._skin_taps)} times within "
+                         f"{cfg.skin_reward_window_s:.0f}s and is still open: check by hand")]
+        self._skin_taps.append(now)
+        return [Tap(btn.x, btn.y, label="skin_reward_confirm"), Wait(2.0)]
+
     def _on_farming(self, now: float) -> list[Action]:
         if not self._quest_mode:
             return []
@@ -388,7 +433,7 @@ class Policy:
             return [Tap(*self._cfg.point("boss_cancel"), label="boss_cancel"), Wait(1.0)]
         # Known limitation: no "recommended DEF vs ours" check yet (needs digit reading);
         # the death-loop halt is the safety net.
-        m = snap.matches.get("boss_challenge_row")
+        m = snap.matches.get("boss_challenge_row") or snap.matches.get("boss_challenge_row_dim")
         x, y = (m.x, m.y) if m else self._cfg.point("boss_accept")
         return [Tap(x, y, label="boss_accept"), Wait(3.0)]
 

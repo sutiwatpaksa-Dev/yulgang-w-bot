@@ -35,7 +35,13 @@ def _white(img: np.ndarray) -> np.ndarray:
     return cv2.inRange(img, (200, 200, 200), (255, 255, 255))
 
 
-PREPROCESS = {"none": lambda img: img, "yellow": _yellow, "white": _white}
+def _white_dim(img: np.ndarray) -> np.ndarray:
+    """Like `_white`, for text that is faded in (peaks ~190 instead of 200+)."""
+    return cv2.inRange(img, (165, 165, 165), (255, 255, 255))
+
+
+PREPROCESS = {"none": lambda img: img, "yellow": _yellow, "white": _white,
+              "white_dim": _white_dim}
 
 
 @dataclass(frozen=True)
@@ -77,6 +83,11 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "guide_boss_text": TemplateSpec(0.6, (1080, 130, 1420, 215), "white"),
     "equip_offer_button": TemplateSpec(0.8, (1000, 600, 1450, 800), "none"),
     "equip_offer_close": TemplateSpec(0.8, (1300, 350, 1450, 480), "white"),
+    # D28: thresholds from the real-frame gap, see docs/decisions.md D28
+    "boss_challenge_row_dim": TemplateSpec(0.45, (1100, 560, 1500, 730), "white_dim"),
+    "chapter_title_label": TemplateSpec(0.6, (500, 90, 1100, 160), "white"),
+    "skin_reward_title": TemplateSpec(0.6, (850, 200, 1450, 290), "white"),
+    "skin_reward_button": TemplateSpec(0.6, (600, 740, 1000, 880), "white"),
 }
 
 

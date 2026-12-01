@@ -82,6 +82,10 @@ class BotConfig:
     equip_max_taps: int = 5  # "ใส่อุปกรณ์ทันที" taps within equip_window_s; more -> close the popup instead
     equip_window_s: float = 300.0
     equip_offer_close_max: int = 3  # closes in a row that never remove the popup -> halt
+    # D28: chapter title card (wait) and new-weapon-skin reward (tap its confirm button)
+    chapter_title_max_s: float = 30.0  # the card normally vanishes in ~5 s; longer -> capture + halt
+    skin_reward_max_taps: int = 4  # confirm taps within skin_reward_window_s before halting
+    skin_reward_window_s: float = 60.0
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
@@ -140,7 +144,8 @@ def load_config(path: str | Path) -> BotConfig:
     for key in ("adb_port", "max_deaths_in_window", "ldplayer_index", "guide_max_repeats",
                 "load_fail_max_retries", "restart_free_count", "event_go_max",
                 "dungeon_challenge_max_taps", "boss_enter_max_taps", "boss_def_margin",
-                "boss_def_unsure_max", "equip_max_taps", "equip_offer_close_max"):
+                "boss_def_unsure_max", "equip_max_taps", "equip_offer_close_max",
+                "skin_reward_max_taps"):
         if key in values:
             _check_type(key, values[key], int)
     if "auto_equip" in values:
@@ -151,7 +156,7 @@ def load_config(path: str | Path) -> BotConfig:
                 "load_fail_retry_wait_s", "restart_backoff_base_s", "restart_backoff_max_s",
                 "recovery_give_up_s", "guide_unknown_grace_s", "dungeon_max_s",
                 "event_go_window_s", "auto_idle_wake_s", "boss_fight_max_s",
-                "equip_window_s"):
+                "equip_window_s", "chapter_title_max_s", "skin_reward_window_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -217,7 +222,8 @@ def load_config(path: str | Path) -> BotConfig:
     if cfg.boss_fight_max_s <= 40:
         raise ConfigError("boss_fight_max_s: must be > 40 (a boss fight takes longer than that)")
     for key in ("boss_enter_max_taps", "boss_def_unsure_max", "equip_max_taps",
-                "equip_window_s", "equip_offer_close_max"):
+                "equip_window_s", "equip_offer_close_max", "chapter_title_max_s",
+                "skin_reward_max_taps", "skin_reward_window_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.boss_def_margin < 0:
