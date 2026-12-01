@@ -125,9 +125,7 @@ class Policy:
         if state is State.EVENT_POPUP:
             if self._quest_mode:
                 return self._on_event_go(snap, now)
-            m = snap.matches.get("event_popup_close")
-            x, y = (m.x, m.y) if m else self._cfg.point("event_popup_close")
-            return [Tap(x, y, label="event_popup_close"), Wait(1.5)]
+            return self._close_event_popup(snap)
         if state is State.MOUNT_CHOICE:
             # Trial mount (30 min), not permanent: use the button the game offers for this.
             m = snap.matches.get("mount_choice_button")
@@ -202,18 +200,26 @@ class Policy:
         s = self._dungeon_since
         return s is not None and now - s < self._cfg.dungeon_max_s
 
+    def _close_event_popup(self, snap: Snapshot) -> list[Action]:
+        m = snap.matches.get("event_popup_close")
+        x, y = (m.x, m.y) if m else self._cfg.point("event_popup_close")
+        return [Tap(x, y, label="event_popup_close"), Wait(1.5)]
+
     def _on_event_go(self, snap: Snapshot, now: float) -> list[Action]:
         """Quest mode: the level-up activity popup's first row is the EXP dungeon: tap its Go.
         Loops (dungeon used up, popup comes back) are cut by the Go guard, then we stop."""
+        m = snap.matches.get("event_go_button")
+        if m is None:
+            # Promo banners (shop/lottery ads) share this popup's X but have no level-up Go
+            # button; never tap a remembered Go point on them: just close the ad.
+            return self._close_event_popup(snap)
         window = self._cfg.event_go_window_s
         self._go_taps = [t for t in self._go_taps if now - t < window]
         self._go_taps.append(now)
         if self._dungeon_exhausted or len(self._go_taps) > self._cfg.event_go_max:
             return [Capture("level_gate_stuck"),
                     Halt("level gate: EXP dungeon used up / popup loops — farm by hand")]
-        m = snap.matches.get("event_go_button")
-        x, y = (m.x, m.y) if m else self._cfg.point("event_go")
-        return [Tap(x, y, label="event_go"), Wait(2.0)]
+        return [Tap(m.x, m.y, label="event_go"), Wait(2.0)]
 
     def _on_dungeon_page(self, now: float) -> list[Action]:
         if not self._quest_mode:

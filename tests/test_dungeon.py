@@ -56,7 +56,8 @@ def test_event_popup_in_quest_mode_taps_go_on_the_first_row_not_the_x():
     p, cfg, _ = make()
     actions = p.decide(go_snap())
     assert taps(actions) == [(1262, 355)] and any(isinstance(a, Wait) for a in actions)
-    assert taps(make()[0].decide(snap(State.EVENT_POPUP))) == [cfg.point("event_go")]
+    # without the Go template it is not the level-up popup (e.g. a promo ad): close, never guess
+    assert taps(make()[0].decide(snap(State.EVENT_POPUP))) == [cfg.point("event_popup_close")]
     assert cfg.point("event_go") == (1262, 355)
 
 
@@ -257,3 +258,30 @@ def test_dungeon_keys_accept_valid_values(tmp_path):
                                                 "    event_go_window_s: 60\n"
                                                 "    dungeon_challenge_max_taps: 1\n"))
     assert (cfg.dungeon_max_s, cfg.event_go_max, cfg.dungeon_challenge_max_taps) == (301.0, 5, 1)
+
+
+# ---- promo banners share the popup's X but are not the level-up popup ------------------------
+
+def test_event_popup_without_the_go_button_is_closed_not_tapped_at_a_guessed_spot():
+    from bot.vision.templates import Match
+    p, cfg, _ = make()
+    promo = Snapshot(State.EVENT_POPUP, matches={"event_popup_close": Match(1440, 130, 0.95)})
+    actions = p.decide(promo)
+    assert taps(actions) == [(1440, 130)]  # the X where it really is; never the remembered Go point
+    assert cfg.point("event_go") not in taps(actions)
+
+
+def test_promo_banner_never_counts_towards_the_go_guard():
+    from bot.vision.templates import Match
+    p, _, _ = make(event_go_max=2)
+    promo = Snapshot(State.EVENT_POPUP, matches={"event_popup_close": Match(1440, 130, 0.95)})
+    for _ in range(6):
+        assert not any(isinstance(a, Halt) for a in p.decide(promo))
+
+
+def test_real_level_up_popup_still_taps_go_where_the_template_matched():
+    from bot.vision.templates import Match
+    p, _, _ = make()
+    real = Snapshot(State.EVENT_POPUP, matches={"event_go_button": Match(1262, 355, 0.99),
+                                               "event_popup_close": Match(1457, 140, 0.95)})
+    assert taps(p.decide(real)) == [(1262, 355)]
