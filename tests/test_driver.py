@@ -219,3 +219,10 @@ def test_key_event_sends_android_keycode_to_serial():
     drv, runner, _ = make(lambda a: ok())
     drv.key_event(4)
     assert runner.calls == [["ADB", "-s", SERIAL, "shell", "input", "keyevent", "4"]]
+
+
+def test_reboot_uses_a_posix_ldconsole_path_under_wsl():
+    cfg = BotConfig(ldplayer_path="/mnt/d/LDPlayer/LDPlayer9", adb_path="ADB", mode="level")
+    runner = FakeRunner(lambda a: ok(b"ok\n"))
+    AdbDriver(cfg, runner=runner, sleep=lambda s: None).reboot_emulator()
+    assert runner.calls[0] == ["/mnt/d/LDPlayer/LDPlayer9/ldconsole.exe", "reboot", "--index", "0"]

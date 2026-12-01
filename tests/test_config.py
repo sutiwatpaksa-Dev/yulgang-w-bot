@@ -163,3 +163,12 @@ def test_on_unknown_setting(tmp_path):
         load_config(write(tmp_path, MINIMAL + "    on_unknown: ignore\n"))
     with pytest.raises(ConfigError, match="unknown_halt_s"):
         load_config(write(tmp_path, MINIMAL + "    unknown_halt_s: 0\n"))
+
+
+def test_ld_tool_paths_follow_the_style_of_ldplayer_path(tmp_path):
+    from bot.config import ld_tool
+    assert ld_tool(r"D:\LDPlayer\LDPlayer9", "adb.exe") == r"D:\LDPlayer\LDPlayer9\adb.exe"
+    # WSL: the bot runs in Linux and calls the Windows exes through /mnt/d (interop)
+    assert ld_tool("/mnt/d/LDPlayer/LDPlayer9", "adb.exe") == "/mnt/d/LDPlayer/LDPlayer9/adb.exe"
+    cfg = load_config(write(tmp_path, "ldplayer_path: '/mnt/d/LDPlayer/LDPlayer9'\nmode: level\n"))
+    assert cfg.adb_path == "/mnt/d/LDPlayer/LDPlayer9/adb.exe"

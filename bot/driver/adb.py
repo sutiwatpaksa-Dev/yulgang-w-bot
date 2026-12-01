@@ -11,7 +11,6 @@ Lessons baked in: always target `-s <serial>`; read binary output as bytes; neve
 from __future__ import annotations
 
 import math
-import ntpath
 import os
 import re
 import subprocess
@@ -22,7 +21,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from bot.config import BotConfig
+from bot.config import BotConfig, ld_tool
 
 BOOT_SETTLE_S = 8.0  # let the old instance shut down before polling for the new one
 BOOT_POLL_S = 3.0
@@ -73,7 +72,7 @@ class AdbDriver:
         self._cfg = cfg
         self._run = runner
         self._sleep = sleep
-        self._ldconsole = ntpath.join(cfg.ldplayer_path, "ldconsole.exe")
+        self._ldconsole = ld_tool(cfg.ldplayer_path, "ldconsole.exe")
 
     # ---- public API ---------------------------------------------------------
 

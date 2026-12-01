@@ -6,6 +6,7 @@ No account names, passwords or tokens belong in this file.
 from __future__ import annotations
 
 import ntpath
+import posixpath
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,17 @@ from bot.ui_points import DEFAULT_POINTS
 
 MODES = ("monster", "level", "quest")
 REVIVE_MODES = ("revive_spawn", "revive_in_place", "revive_in_place_free")
+
+
+def ld_tool(ldplayer_path: str, exe: str) -> str:
+    """Path to an LDPlayer executable, in the path style of `ldplayer_path`.
+
+    On Windows it is `D:\\LDPlayer\\LDPlayer9`; under WSL2 the bot runs in Linux and calls the
+    Windows executables through interop, so the path is `/mnt/d/LDPlayer/LDPlayer9`.
+    """
+    if ldplayer_path.startswith("/"):
+        return posixpath.join(ldplayer_path, exe)
+    return ntpath.join(ldplayer_path, exe)
 
 
 class ConfigError(ValueError):
@@ -161,5 +173,5 @@ def load_config(path: str | Path) -> BotConfig:
 
     if not cfg.adb_path:
         # LDPlayer path is a Windows path; build it Windows-style on any host.
-        object.__setattr__(cfg, "adb_path", ntpath.join(cfg.ldplayer_path, "adb.exe"))
+        object.__setattr__(cfg, "adb_path", ld_tool(cfg.ldplayer_path, "adb.exe"))
     return cfg

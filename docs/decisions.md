@@ -162,3 +162,10 @@ D4 (อ่านจอ + ส่ง input) และ D5 (แยก driver/logic) 
 ## D22 — Smart App Control (SAC) บล็อก numpy/opencv บนเครื่องพัฒนา (พบ 2026-12-01 09:53) — รอผู้ใช้ตัดสินใจ
 - เมื่อวาน (11/30) รัน Python+numpy+opencv ได้ปกติ; เช้านี้ `import numpy` ล้มด้วย "An Application Control policy has blocked this file" — Event Log (CodeIntegrity 3077/3033/3118): `_multiarray_umath.cp312-win_amd64.pyd` "did not meet the Enterprise signing level requirements" (Smart App Control; SAC_PreviousState=2 → ตอนนี้ enforce) → ไลบรารี native ที่ไม่ได้เซ็นทุกตัว (numpy, opencv) ใช้ไม่ได้ ⇒ บอทและเทสต์ที่แตะ vision รันไม่ได้
 - ผมไม่หลบ/ปิดนโยบายความปลอดภัยเอง (การปิด SAC ย้อนกลับไม่ได้โดยไม่รีเซ็ต Windows) ตัวเลือก: (A) ผู้ใช้ปิด SAC (ถาวร) (B) รันบอทใน WSL2/เครื่อง Linux แยก โดยต่อ adb ของ Windows ผ่านเครือข่าย (C) เครื่องพัฒนา/รันบอทเป็นเครื่องอื่นที่ไม่มี SAC (เหมาะกับแผน 20→1,000+ ตัวอยู่แล้ว)
+
+### D22 ผลลัพธ์ (2026-12-01): เลือกทาง B — รันบอทใน WSL2 (Decided โดยผู้ใช้)
+- ติดตั้ง WSL 3.0.5 + Ubuntu 24.04 (Python 3.12.3) venv ที่ `/opt/ygvenv` (numpy, opencv-python-headless, pyyaml, pytest) — ตั้งค่าซ้ำได้ด้วย `scripts/wsl_setup.sh`
+- **MTU ของ WSL2 NAT ต้องลดเป็น 1400** ไม่งั้น HTTPS (pip) ค้าง (TLS handshake timeout) — ใส่ใน `/etc/wsl.conf` แล้ว
+- WSL เรียก `adb.exe`/`ldconsole.exe` ของ Windows ผ่าน interop ได้เลย (ไม่ต้องตั้ง adb server เครือข่าย) → config ใช้ `ldplayer_path: '/mnt/d/LDPlayer/LDPlayer9'` (`bot.config.ld_tool` รองรับทั้ง path Windows และ POSIX)
+- รันเทสต์: `wsl -d Ubuntu-24.04 -u root --cd <repo> -- /opt/ygvenv/bin/python -m pytest -q -p no:cacheprovider` (879 ผ่าน); รันบอท/สคริปต์ต้องตั้ง `PYTHONPATH=.`
+- `.venv` ของ Windows ใช้ไม่ได้อีกต่อไป (SAC บล็อก)
