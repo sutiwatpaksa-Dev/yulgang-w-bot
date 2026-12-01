@@ -21,6 +21,10 @@ PRIORITY: list[tuple[str, State]] = [
     ("load_fail_text", State.LOAD_FAILED),
     ("mount_choice_button", State.MOUNT_CHOICE),
     ("jigsaw_instruction", State.JIGSAW),
+    # EXP dungeon (D24). Inside it the "ออก" exit button lies in cutscene_skip's ROI, so these
+    # must outrank CUTSCENE/menu/popup cues: a CUTSCENE read there would tap Exit.
+    ("dungeon_result_title", State.DUNGEON_RESULT),  # dialog over the dungeon scene wins
+    ("dungeon_timer_label", State.IN_DUNGEON),
     # The game's "continuous mode" dims everything (popups included) and is the screen a long
     # farm is expected to sit on, so it outranks popups and the HUD.
     ("auto_mode_title", State.AUTO_MODE),
@@ -29,6 +33,7 @@ PRIORITY: list[tuple[str, State]] = [
     ("char_select_header", State.CHAR_SELECT),
     # map-loading screen: the same gate art as the login background, so it comes after login
     ("loading_gate_art", State.LOADING),
+    ("dungeon_page_title", State.DUNGEON_PAGE),
     ("quest_follow_button", State.QUEST_DETAIL),
     ("boss_challenge_row", State.BOSS_PROMPT),
     ("event_popup_close", State.EVENT_POPUP),
@@ -47,7 +52,8 @@ GUIDE = "guide_bubble"
 # Bubble texts the bot knows how to act on (see Policy.GUIDE_TARGETS). The pink bubble only
 # *names* the button to press; it is not tappable and its text changes per tutorial step.
 GUIDE_TEXTS = ("guide_skills_text",)
-HUD_TEMPLATE = "hud_caret"
+EVENT_GO = "event_go_button"  # the popup's first-row "ไป" button (looked up only in EVENT_POPUP)
+HUD_TEMPLATE ="hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
 
@@ -73,6 +79,10 @@ class Detector:
                         tm = self._lib.find(frame, text)
                         if tm is not None:
                             matches[text] = tm
+                if state is State.EVENT_POPUP:
+                    go = self._lib.find(frame, EVENT_GO)
+                    if go is not None:
+                        matches[EVENT_GO] = go
                 # No HP/MP here: a dialog covers the HUD (and the HUD is red-tinted when dead).
                 return Snapshot(state, app=current_app, matches=matches)
 

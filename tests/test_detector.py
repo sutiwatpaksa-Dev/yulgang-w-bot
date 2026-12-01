@@ -50,6 +50,9 @@ def detect(present, app=PKG, frame=None, guide=None):
     ({"quest_follow_button"}, State.QUEST_DETAIL),
     ({"boss_challenge_row"}, State.BOSS_PROMPT),
     ({"hud_caret"}, State.FARMING),
+    ({"dungeon_result_title"}, State.DUNGEON_RESULT),
+    ({"dungeon_page_title"}, State.DUNGEON_PAGE),
+    ({"dungeon_timer_label"}, State.IN_DUNGEON),
 ])
 def test_single_template_maps_to_state(present, expected):
     assert detect(present).state is expected
@@ -82,6 +85,15 @@ def test_single_template_maps_to_state(present, expected):
     # the character-select screen has the same back arrow as menus: it must win
     ({"char_select_header", "menu_back_arrow"}, State.CHAR_SELECT),
     ({"boss_challenge_row", "cutscene_skip"}, State.BOSS_PROMPT),
+    # in the dungeon the "ออก" button sits in the cutscene-skip ROI: must never read as CUTSCENE
+    ({"dungeon_timer_label", "cutscene_skip", "hud_caret"}, State.IN_DUNGEON),
+    ({"dungeon_timer_label", "menu_back_arrow", "event_popup_close", "map_globe"}, State.IN_DUNGEON),
+    ({"dungeon_result_title", "dungeon_timer_label", "cutscene_skip"}, State.DUNGEON_RESULT),
+    ({"dungeon_result_title", "event_popup_close", "guide_bubble"}, State.DUNGEON_RESULT),
+    ({"dungeon_page_title", "menu_back_arrow", "cutscene_skip", "event_popup_close"}, State.DUNGEON_PAGE),
+    ({"jigsaw_instruction", "dungeon_timer_label"}, State.JIGSAW),
+    ({"dungeon_timer_label", "auto_mode_title"}, State.IN_DUNGEON),
+    ({"dungeon_page_title", "quest_follow_button"}, State.DUNGEON_PAGE),
 ])
 def test_priority_when_several_templates_match(present, expected):
     assert detect(present).state is expected
@@ -143,6 +155,9 @@ EXPECTED_STATE = {
     "event1": State.EVENT_POPUP, "load1": State.LOADING,
     "quit1": State.QUIT_CONFIRM, "loadfail1": State.LOAD_FAILED, "skill0": State.GUIDE_HINT, "mk2": State.GUIDE_HINT,
     "mk5": State.GUIDE_HINT, "jigsaw1": State.JIGSAW, "tap1": State.TAP_TO_CONTINUE, "menu1": State.MENU_SCREEN,
+    "quicklevel1": State.EVENT_POPUP, "dungeon_page1": State.DUNGEON_PAGE,
+    "dungeon_result1": State.DUNGEON_RESULT, "indungeon1": State.IN_DUNGEON,
+    "indungeon2": State.IN_DUNGEON, "indungeon3": State.IN_DUNGEON, "indungeon4": State.IN_DUNGEON,
 }
 
 
@@ -188,3 +203,27 @@ def test_guide_state_also_reports_which_known_bubble_text_is_showing():
     assert snap.state is State.GUIDE_HINT
     assert "guide_skills_text" in snap.matches and "guide_bubble" in snap.matches
     assert "guide_skills_text" not in detect({"hud_caret"}, guide=True).matches
+
+
+@pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not present locally")
+@pytest.mark.parametrize("name", ["quicklevel1", "event1"])
+def test_event_popup_exposes_the_go_button_position(name):
+    path = FRAMES / f"{name}.png"
+    if not path.exists():
+        pytest.skip(f"frame {name} missing")
+    frame = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
+    snap = Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG).detect(frame, PKG)
+    assert snap.state is State.EVENT_POPUP
+    go = snap.matches.get("event_go_button")
+    assert go is not None and abs(go.x - 1262) <= 15 and abs(go.y - 355) <= 15
+
+
+@pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not present locally")
+@pytest.mark.parametrize("name", ["levelgate1", "field_lv20", "event1", "auto1", "q3", "g3"])
+def test_ordinary_frames_never_read_as_dungeon_states(name):
+    path = FRAMES / f"{name}.png"
+    if not path.exists():
+        pytest.skip(f"frame {name} missing")
+    frame = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
+    state = Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG).detect(frame, PKG).state
+    assert state not in (State.IN_DUNGEON, State.DUNGEON_PAGE, State.DUNGEON_RESULT)

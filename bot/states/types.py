@@ -29,6 +29,9 @@ class State(Enum):
     MOUNT_CHOICE = auto()   # free 30-min trial mount pick: tap the game's own "choose for me"
     CHOICE_REQUIRED = auto()  # permanent choice (e.g. faction): the bot never decides it
     LOAD_FAILED = auto()    # "กำลังโหลดทรัพยากร" load-error dialog: tap retry (never exit)
+    DUNGEON_PAGE = auto()   # EXP-dungeon page ("ดันเจี้ยน EXP" header) with the challenge button
+    IN_DUNGEON = auto()     # inside the dungeon (countdown + "เวลาดันเจี้ยน"): never tap anything
+    DUNGEON_RESULT = auto()  # "ยินดีด้วยได้รับ" result dialog after the dungeon
     FARMING = auto()        # plain HUD, nothing blocking
     DISCONNECTED = auto()   # not detectable yet (screen never seen)
     CHALLENGE = auto()      # puzzle / human check, not detectable yet (never solved by the bot)

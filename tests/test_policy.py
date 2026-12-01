@@ -299,12 +299,12 @@ def test_mount_choice_taps_the_games_own_pick_for_me_button(maker):
 
 
 
-@pytest.mark.parametrize("maker", [make, make_quest])
-def test_event_popup_is_closed_with_its_x_never_its_go_button(maker):
-    p, cfg, _ = maker()
+def test_event_popup_is_closed_with_its_x_in_every_mode_but_quest():
+    # quest mode taps the popup's Go row instead (see the dungeon tests at the end)
+    p, cfg, _ = make()
     s = Snapshot(State.EVENT_POPUP, matches={"event_popup_close": Match(1455, 140, 0.99)})
     assert taps(p.decide(s)) == [(1455, 140)]
-    assert taps(maker()[0].decide(snap(State.EVENT_POPUP))) == [cfg.point("event_popup_close")]
+    assert taps(make()[0].decide(snap(State.EVENT_POPUP))) == [cfg.point("event_popup_close")]
 
 
 def test_quest_panel_not_tapped_while_a_popup_covers_the_screen():

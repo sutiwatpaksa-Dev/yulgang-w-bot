@@ -42,6 +42,11 @@ class Policy:
         self._loadfail_taps = 0
         self._restarts = 0
         self._failing_since: float | None = None
+        # EXP dungeon (level gate, D24)
+        self._go_taps: list[float] = []
+        self._challenge_taps = 0
+        self._dungeon_exhausted = False
+        self._dungeon_since: float | None = None
 
     @property
     def deaths_in_window(self) -> int:
@@ -67,6 +72,20 @@ class Policy:
             self._restarts = 0
             self._failing_since = None
 
+        if state is State.DEAD:
+            self._dungeon_since = None  # death ends the run; death handling is unchanged
+
+        if state is State.IN_DUNGEON:
+            return self._on_in_dungeon(now)
+        if state is State.DUNGEON_RESULT:
+            self._dungeon_since = None
+            self._go_taps.clear()
+            self._challenge_taps = 0
+            self._dungeon_exhausted = False
+            return [Tap(*self._cfg.point("dungeon_result_close"), label="dungeon_result_close"),
+                    Wait(2.0)]
+        if state is State.DUNGEON_PAGE:
+            return self._on_dungeon_page(now)
         if state in _DISMISS:
             button, wait = _DISMISS[state]
             return [Tap(*self._cfg.point(button), label=button), Wait(wait)]
@@ -97,6 +116,8 @@ class Policy:
             # taps inside (no accidental buying/equipping). Auto-equip is a separate decision.
             return [Back(), Wait(1.5)]
         if state is State.EVENT_POPUP:
+            if self._quest_mode:
+                return self._on_event_go(snap, now)
             m = snap.matches.get("event_popup_close")
             x, y = (m.x, m.y) if m else self._cfg.point("event_popup_close")
             return [Tap(x, y, label="event_popup_close"), Wait(1.5)]
@@ -160,9 +181,54 @@ class Policy:
                          "GUIDE_TARGETS (see captures/)")]
         return self._on_farming(now)
 
+    def _dungeon_window_active(self, now: float) -> bool:
+        s = self._dungeon_since
+        return s is not None and now - s < self._cfg.dungeon_max_s
+
+    def _on_event_go(self, snap: Snapshot, now: float) -> list[Action]:
+        """Quest mode: the level-up activity popup's first row is the EXP dungeon: tap its Go.
+        Loops (dungeon used up, popup comes back) are cut by the Go guard, then we stop."""
+        window = self._cfg.event_go_window_s
+        self._go_taps = [t for t in self._go_taps if now - t < window]
+        self._go_taps.append(now)
+        if self._dungeon_exhausted or len(self._go_taps) > self._cfg.event_go_max:
+            return [Capture("level_gate_stuck"),
+                    Halt("level gate: EXP dungeon used up / popup loops — farm by hand")]
+        m = snap.matches.get("event_go_button")
+        x, y = (m.x, m.y) if m else self._cfg.point("event_go")
+        return [Tap(x, y, label="event_go"), Wait(2.0)]
+
+    def _on_dungeon_page(self, now: float) -> list[Action]:
+        if not self._quest_mode:
+            return [Tap(*self._cfg.point("dungeon_page_back"), label="dungeon_page_back"),
+                    Wait(1.5)]
+        if self._challenge_taps >= self._cfg.dungeon_challenge_max_taps:
+            # Challenged repeatedly and never got in: the dungeon is used up for today.
+            self._dungeon_exhausted = True
+            self._challenge_taps = 0
+            self._dungeon_since = None
+            return [Tap(*self._cfg.point("dungeon_page_back"), label="dungeon_page_back"),
+                    Wait(1.5)]
+        self._challenge_taps += 1
+        self._dungeon_since = now
+        return [Tap(*self._cfg.point("dungeon_challenge"), label="dungeon_challenge"), Wait(5.0)]
+
+    def _on_in_dungeon(self, now: float) -> list[Action]:
+        """Never tap in here: the top-right "ออก" button leaves the dungeon."""
+        self._challenge_taps = 0
+        if self._dungeon_since is None:
+            self._dungeon_since = now
+        if now - self._dungeon_since > self._cfg.dungeon_max_s:
+            return [Capture("dungeon_overrun"),
+                    Halt(f"the dungeon has run longer than {self._cfg.dungeon_max_s:.0f}s: "
+                         "check the screen by hand")]
+        return []
+
     def _on_farming(self, now: float) -> list[Action]:
         if not self._quest_mode:
             return []
+        if self._dungeon_window_active(now):
+            return []  # inside / just after the dungeon: the quest panel is not reachable
         last = self._last_quest_tap
         if last is not None and now - last < self._cfg.quest_tap_interval_s:
             return []
@@ -207,6 +273,13 @@ class Policy:
         return []
 
     def _on_unknown(self, now: float) -> list[Action]:
+        if self._dungeon_window_active(now):
+            # A Back here could open a leave-dungeon dialog: keep a picture, press nothing.
+            last = self._last_unknown_capture
+            if last is None or now - last >= UNKNOWN_CAPTURE_COOLDOWN_S:
+                self._last_unknown_capture = now
+                return [Capture("unknown")]
+            return []
         if self._unknown_since is None:
             self._unknown_since = now
             self._backed_out = False

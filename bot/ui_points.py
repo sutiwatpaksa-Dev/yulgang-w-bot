@@ -25,5 +25,11 @@ DEFAULT_POINTS: dict[str, tuple[int, int]] = {
     "quit_cancel": (653, 618),           # "เล่นต่อ" on "ยืนยันออกจากเกมหรือไม่?" (never the right one)
     "event_popup_close": (1455, 140),    # white X on promo/event banners (not their "ไป" button)
     "load_retry": (940, 618),            # "รับซ้ำ" (retry) on the load-error dialog; NEVER the "ออก" (exit) button
-    "mount_choice": (800, 770),         # "เลือกมันเลยละกัน" (game's own pick) on the mount screen
+    "event_go": (1262, 355),             # orange "ไป" on the first row of the level-up activity popup
+    "dungeon_challenge": (1312, 820),    # "ท้าทาย" on the EXP-dungeon page
+    "dungeon_result_close": (800, 640),  # closes the "ยินดีด้วยได้รับ" result dialog
+    "dungeon_page_back": (45, 45),       # back arrow on the EXP-dungeon page
+    # NOTE: there is deliberately NO point for the in-dungeon "ออก" (exit) button (~1480,60):
+    # the bot must never tap it, or it leaves the dungeon.
+    "mount_choice": (800, 770),        # "เลือกมันเลยละกัน" (game's own pick) on the mount screen
 }

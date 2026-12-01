@@ -67,6 +67,10 @@ class BotConfig:
     restart_backoff_base_s: float = 60.0  # later restarts wait base * 2**(k-1) ...
     restart_backoff_max_s: float = 900.0  # ... capped here
     recovery_give_up_s: float = 10800.0  # failing this long without a healthy screen -> halt
+    dungeon_max_s: float = 480.0  # a dungeon run (300 s timer + result) lasting longer -> halt
+    event_go_max: int = 3  # "Go" taps on the activity popup within event_go_window_s before halting
+    event_go_window_s: float = 900.0
+    dungeon_challenge_max_taps: int = 2  # "ท้าทาย" taps without entering = dungeon used up
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
@@ -121,14 +125,16 @@ def load_config(path: str | Path) -> BotConfig:
     if values.get("farm_monster") is not None:
         _check_type("farm_monster", values["farm_monster"], str)
     for key in ("adb_port", "max_deaths_in_window", "ldplayer_index", "guide_max_repeats",
-                "load_fail_max_retries", "restart_free_count"):
+                "load_fail_max_retries", "restart_free_count", "event_go_max",
+                "dungeon_challenge_max_taps"):
         if key in values:
             _check_type(key, values[key], int)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
                 "adb_timeout_s", "boot_timeout_s", "unknown_back_s", "unknown_restart_s",
                 "map_open_max_s", "quest_tap_interval_s", "unknown_halt_s",
                 "load_fail_retry_wait_s", "restart_backoff_base_s", "restart_backoff_max_s",
-                "recovery_give_up_s", "guide_unknown_grace_s"):
+                "recovery_give_up_s", "guide_unknown_grace_s", "dungeon_max_s",
+                "event_go_window_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -186,6 +192,11 @@ def load_config(path: str | Path) -> BotConfig:
         raise ConfigError("restart_backoff_max_s: must be >= restart_backoff_base_s")
     if cfg.recovery_give_up_s <= cfg.restart_backoff_max_s:
         raise ConfigError("recovery_give_up_s: must be greater than restart_backoff_max_s")
+    for key in ("event_go_max", "event_go_window_s", "dungeon_challenge_max_taps"):
+        if getattr(cfg, key) <= 0:
+            raise ConfigError(f"{key}: must be > 0")
+    if cfg.dungeon_max_s <= 300:
+        raise ConfigError("dungeon_max_s: must be > 300 (the dungeon's own timer is 300 s)")
     if cfg.ldplayer_index < 0:
         raise ConfigError("ldplayer_index: must be >= 0")
     if not 0 < cfg.hp_low_ratio < 1:

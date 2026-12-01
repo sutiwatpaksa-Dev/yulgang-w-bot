@@ -63,7 +63,9 @@ def test_blank_frame_has_no_bubble():
 FRAMES = Path(__file__).resolve().parent.parent / "tests" / "frames"
 WITH_BUBBLE = {"mk2": (541, 235), "mk5": (548, 235), "mk7": (547, 234),
                "s3": (1367, 534), "skill0": (1349, 537),
-               "quit1": (1366, 535), "guide2": (1360, 539)}  # quit dialog over a field that also shows the bubble
+               "quit1": (1366, 535), "guide2": (1360, 539),
+               # pink tip bubbles ("ดันเจี้ยน EXP เปิดแล้ว" etc.): real bubbles, unmapped texts
+               "levelgate1": (1184, 184), "guide_tip1": (530, 377)}  # quit dialog over a field that also shows the bubble
 
 
 @pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not present locally")

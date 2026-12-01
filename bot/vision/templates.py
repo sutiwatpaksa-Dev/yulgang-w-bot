@@ -59,6 +59,12 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "boss_challenge_row": TemplateSpec(0.8, (1100, 560, 1500, 730), "white"),
     # body text of the load-error dialog over the gate art (self 1.00 vs others <= 0.35)
     "load_fail_text": TemplateSpec(0.85, (560, 380, 1040, 470), "none"),
+    # EXP-dungeon level gate (D24); thresholds picked from the real-frame gap, see
+    # tests/test_vision_real_frames.py (each is found only in its own frames)
+    "dungeon_result_title": TemplateSpec(0.8, (500, 250, 1100, 380), "none"),
+    "dungeon_page_title": TemplateSpec(0.85, (1150, 110, 1480, 210), "none"),
+    "dungeon_timer_label": TemplateSpec(0.8, (550, 0, 1050, 130), "white"),
+    "event_go_button": TemplateSpec(0.8, (1170, 320, 1360, 390), "none"),
 }
 
 
