@@ -25,6 +25,7 @@ class State(Enum):
     JIGSAW = auto()         # quest jigsaw puzzle: the bot stops and the user solves it
     TAP_TO_CONTINUE = auto()  # "แตะหน้าจอเพื่อดำเนินการต่อ" reward scene: tap anywhere
     MENU_SCREEN = auto()    # a full-screen menu (character, bag...) that opened by itself: Back
+    BOT_PAGE = auto()       # the game's "บอท" page: press "ไปเดี๋ยวนี้" of the row tagged green "แนะนำ"
     SKILLS_PAGE = auto()    # "วรยุทธ์" page: quest mode follows the game's red dots (tab, slot, train)
     EVENT_POPUP = auto()    # promo/event banner drawn over the HUD (close with its X)
     QUIT_CONFIRM = auto()   # "ยืนยันออกจากเกมหรือไม่?": a Back press on the main screen opens it

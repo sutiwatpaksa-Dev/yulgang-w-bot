@@ -9,6 +9,7 @@ from bot.vision.bars import read_bar
 from bot.vision.def_box import DefStabilizer, read_def_box
 from bot.vision.exp_box import ExpReading, ExpStabilizer, read_exp_box
 from bot.vision.guide import find_guide_bubble
+from bot.vision.greentag import find_recommended_tags
 from bot.vision.reddot import classify_skill_dots, find_red_dots
 
 # Checked in this order; the first template found decides the state. Dialogs that are drawn on
@@ -64,6 +65,8 @@ PRIORITY: list[tuple[str, State]] = [
     ("dungeon_page_title", State.DUNGEON_PAGE),
     # above guide_bubble (the page has its own pink bubble), event_popup_close, menu_back_arrow
     ("boss_page_def_label", State.BOSS_PAGE),
+    # the "บอท" page has a close-X that looks like a promo window's: its own title wins
+    ("bot_page_title", State.BOT_PAGE),
     ("quest_follow_button", State.QUEST_DETAIL),
     ("boss_challenge_row", State.BOSS_PROMPT),
     # the same row, faded in under the "ยินดีด้วยได้รับอุปกรณ์ใหม่" banner (text peaks ~190, not 200+)
@@ -159,6 +162,15 @@ class Detector:
                         tm = self._lib.find(frame, text)
                         if tm is not None:
                             matches[text] = tm
+                if state is State.BOT_PAGE:
+                    tags = find_recommended_tags(frame)
+                    if tags:
+                        matches["green_tag"] = tags[0]
+                    for xname in ("promo_close_dialog", "event_popup_close"):
+                        xm = self._lib.find(frame, xname)
+                        if xm is not None:
+                            matches["bot_page_close"] = xm
+                            break
                 if state is State.SKILLS_PAGE:
                     matches.update(classify_skill_dots(self._dot_finder(frame)))
                     train = self._lib.find(frame, "skill_train_button")

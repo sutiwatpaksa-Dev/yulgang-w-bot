@@ -89,6 +89,8 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     # skills page ("วรยุทธ์" header) and its orange "ฝึกปรือ" button; thresholds from the real-frame
     # gap, see tests/test_vision_real_frames.py
     "skills_page_title": TemplateSpec(0.8, (60, 10, 300, 90), "none"),
+    # the game's "บอท" page title (level farming); thresholds from the real-frame gap
+    "bot_page_title": TemplateSpec(0.8, (700, 100, 950, 175), "none"),
     "skill_train_button": TemplateSpec(0.8, (1150, 760, 1480, 890), "none"),
     "equip_offer_button": TemplateSpec(0.8, (1000, 600, 1450, 800), "none"),
     "equip_offer_close": TemplateSpec(0.8, (1300, 350, 1450, 480), "white"),

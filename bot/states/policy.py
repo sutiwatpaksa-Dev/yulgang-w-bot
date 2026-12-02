@@ -51,6 +51,8 @@ class Policy:
         self._skills_taps: dict[str, int] = {}
         self._skills_total = 0
         self._jigsaw_since: float | None = None
+        self._bot_taps = 0
+        self._bot_total = 0
         self._last_unknown_capture: float | None = None
         self._loadfail_taps = 0
         self._restarts = 0
@@ -151,6 +153,8 @@ class Policy:
             self._idle_since = None
         if state is not State.JIGSAW:
             self._jigsaw_since = None
+        if state is not State.BOT_PAGE:
+            self._bot_taps = 0
         if state not in (State.SKILLS_PAGE, State.GUIDE_HINT):
             self._skills_taps.clear()  # the page was left: a later visit starts a fresh count
         if state is not State.GUIDE_HINT:
@@ -233,6 +237,8 @@ class Policy:
             return [Tap(*self._cfg.point("tap_continue"), label="tap_continue"), Wait(1.5)]
         if state is State.SKILLS_PAGE:
             return self._on_skills_page(snap)
+        if state is State.BOT_PAGE:
+            return self._on_bot_page(snap, now)
         if state is State.MENU_SCREEN:
             # Menus open on their own after rewards. Closing is the safe default; the bot never
             # taps inside (no accidental buying/equipping). Auto-equip is a separate decision.
@@ -363,6 +369,30 @@ class Policy:
             self._skills_taps[name] = self._skills_taps.get(name, 0) + 1
             return [Tap(m.x + dx, m.y + dy, label=name), Wait(2.0)]
         return [Back(), Wait(1.5)]
+
+    # from the green "แนะนำ" tag to the centre of its row's "ไปเดี๋ยวนี้" button (measured, 1600x900)
+    _BOT_GO_DX, _BOT_GO_DY = -83, 42
+    _BOT_TRIES = 2           # presses per visit of the page
+    _BOT_TOTAL_MAX = 12      # presses over the whole run
+
+    def _on_bot_page(self, snap: Snapshot, now: float) -> list[Action]:
+        """Level / quest mode: press "ไปเดี๋ยวนี้" of the row tagged with the green "แนะนำ" (the
+        user's description, 2026-12-02), placed from the tag found in this frame. The page's
+        bottom "ไป" (team bot) is never pressed. Otherwise close the page with its matched X."""
+        close = snap.matches.get("bot_page_close")
+        close_action = ([Tap(close.x, close.y, label="bot_page_close"), Wait(1.5)] if close
+                        else [Back(), Wait(1.5)])
+        if self._cfg.mode not in ("level", "quest"):
+            return close_action
+        tag = snap.matches.get("green_tag")
+        if tag is None or self._bot_taps >= self._BOT_TRIES:
+            return close_action
+        if self._bot_total >= self._BOT_TOTAL_MAX:
+            return [Capture("bot_page_stuck"),
+                    Halt("the bot page keeps coming back without progress: check by hand")]
+        self._bot_taps += 1
+        self._bot_total += 1
+        return [Tap(tag.x + self._BOT_GO_DX, tag.y + self._BOT_GO_DY, label="bot_go_now"), Wait(3.0)]
 
     def _dungeon_window_active(self, now: float) -> bool:
         """Inside / just after a dungeon or a boss fight: the quest panel is not reachable and

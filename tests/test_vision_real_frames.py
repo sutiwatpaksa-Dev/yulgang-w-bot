@@ -71,6 +71,10 @@ TRUTH = {
     "guide_more_text": ({"newacct_lv5_frogs1"}, None),
     "skills_page_title": ({"newacct_skills_page2", "newacct_support_guide1",
                            "newacct_skills_page3"}, None),
+    # the game's "บอท" page (level farming); its X also matches the promo-window X (state decides)
+    # the offline-reward window carries the very same "บอท ?" title; OFFLINE_REWARD is listed
+    # first in the detector's PRIORITY so it wins there (tests/test_reward.py)
+    "bot_page_title": ({"levelfarm_botpage1", "offline_reward1"}, None),
     "skill_train_button": ({"newacct_skills_page2", "newacct_support_guide1",
                             "newacct_skills_page3"}, None),
     "guide_support_text": ({"newacct_support_guide1", "newacct_skills_page2"}, None),
