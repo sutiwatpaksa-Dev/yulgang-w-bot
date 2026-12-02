@@ -67,6 +67,9 @@ TRUTH = {
     "load_fail_text": ({"loadfail1"}, None),
     # text of the pink guide bubble "แตะวิชายุทธ์" (white-text mask)
     "guide_skills_text": ({"s3", "skill0", "guide2", "quit1"}, None),
+    # "เรามาเรียนรู้วิชาตัวเบากันเถอะ" (self 1.00, other fresh2 captures 0.73+, any other frame <= 0.22)
+    "guide_more_text": ({"newacct_lv5_frogs1"}, None),
+    "guide_support_text": ({"newacct_support_guide1", "newacct_skills_page2"}, None),
     # EXP-dungeon level gate (D24); each found only in its own frame(s), absent from all others
     # the pet / reward result dialogs (D32) carry the same "ยินดีด้วยได้รับ" title (0.87)
     "dungeon_result_title": ({"dungeon_result1", "dungeon_result_pet1", "reward_result2"}, None),
@@ -80,7 +83,8 @@ TRUTH = {
                          "market_listed1",
                          # character-creation screens share the same back arrow
                          "newacct_char_create1", "newacct_archer_female1",
-                         "newacct_customize1", "newacct_name_dialog1"}, None),
+                         "newacct_customize1", "newacct_name_dialog1", "newacct_support_guide1",
+                         "newacct_skills_page2"}, None),
     # same art as the login background, so it is also present in the login frame
     "loading_gate_art": ({"load1", "r3", "fresh_login1"}, None),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows

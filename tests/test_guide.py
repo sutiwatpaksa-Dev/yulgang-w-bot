@@ -66,6 +66,10 @@ WITH_BUBBLE = {"mk2": (541, 235), "mk5": (548, 235), "mk7": (547, 234),
                "quit1": (1366, 535), "guide2": (1360, 539),
                # new account: "แตะเพื่อเริ่มเควสหลักสิ" bubble (unmapped text, never tapped)
                "newacct_guide1": (562, 235), "newacct_ingame_lv1": (554, 235),
+               # "เรามาเรียนรู้วิชาตัวเบากันเถอะ" (light-body skill quest), unmapped, never tapped
+               "newacct_lv5_frogs1": (1290, 337),
+               # skills page, "เลือกซัพพอร์ต" bubble (arrow points at the support tab)
+               "newacct_support_guide1": (659, 197), "newacct_skills_page2": (655, 199),
                # pink tip bubbles ("ดันเจี้ยน EXP เปิดแล้ว" etc.): real bubbles, unmapped texts
                "levelgate1": (1184, 184), "guide_tip1": (530, 377),
                # the personal-boss page's own bubble "เลือกแท็บส่วนตัว!" (boss_guide1's bubble

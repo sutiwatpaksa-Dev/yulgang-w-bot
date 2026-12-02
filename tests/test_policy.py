@@ -362,6 +362,29 @@ def test_quest_mode_follows_a_known_guide_bubble_to_the_button_its_text_names():
     assert any(isinstance(a, Wait) for a in actions)
 
 
+def test_light_body_bubble_taps_the_more_icon_its_arrow_points_at():
+    # new-account quest "เรียนรู้วิชาตัวเบาท่าที่ 1": the bubble's arrow points at "เพิ่มเติม"
+    # (user-confirmed 2026-12-02); its menu then shows "แตะวิชายุทธ์", already mapped above
+    p, cfg, _ = make_quest()
+    s = Snapshot(State.GUIDE_HINT, matches={"guide_bubble": Match(1290, 337, 0.8, 309, 57),
+                                            "guide_more_text": Match(1290, 337, 0.95)})
+    assert taps(p.decide(s)) == [cfg.point("more_button")]
+    assert 1500 < cfg.point("more_button")[0] < 1600 and cfg.point("more_button")[1] > 330
+
+
+def test_support_bubble_taps_the_support_tab_and_repeat_guard_cuts_a_stuck_loop():
+    p, cfg, clock = make_quest()
+    s = Snapshot(State.GUIDE_HINT, matches={"guide_bubble": Match(659, 197, 0.8, 185, 62),
+                                            "guide_support_text": Match(659, 197, 0.95)})
+    assert taps(p.decide(s)) == [cfg.point("support_tab")]
+    assert cfg.point("support_tab")[0] < 500 and cfg.point("support_tab")[1] < 260
+    halted = False
+    for i in range(1, cfg.guide_max_repeats + 3):  # the page keeps closing itself: no progress
+        clock.t = i * 3
+        halted = halted or any(isinstance(a, Halt) for a in p.decide(s))
+    assert halted
+
+
 def test_unknown_guide_bubble_is_never_guessed_at():
     p, cfg, _ = make_quest()
     actions = p.decide(guide_snap(known=False))
@@ -389,6 +412,18 @@ def test_unknown_guide_bubble_that_goes_away_is_forgotten():
     p.decide(snap(State.FARMING))
     clock.t = 100  # a new bubble much later is a new episode, not 100 s old
     assert not any(isinstance(a, Halt) for a in p.decide(guide_snap(known=False)))
+
+
+def test_unknown_bubble_that_flickers_between_farming_and_hint_still_halts():
+    # Real run (fresh2, 2026-12-02): the screen alternated FARMING / GUIDE_HINT for 7 minutes
+    # on an unmapped bubble; the timer was reset on every FARMING frame so it never halted.
+    p, _, clock = make_quest(guide_unknown_grace_s=30)
+    halted = False
+    for t in range(0, 120, 6):
+        clock.t = t
+        s = guide_snap(known=False) if (t // 6) % 2 == 0 else snap(State.FARMING)
+        halted = halted or any(isinstance(a, Halt) for a in p.decide(s))
+    assert halted
 
 
 def test_unknown_guide_bubble_is_captured_once_per_episode_not_every_poll():

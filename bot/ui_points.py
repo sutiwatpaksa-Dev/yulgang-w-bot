@@ -22,6 +22,8 @@ DEFAULT_POINTS: dict[str, tuple[int, int]] = {
     "boss_cancel": (1245, 690),          # "ยกเลิก" on the boss prompt
     "tap_continue": (800, 450),          # centre of the screen on "แตะหน้าจอเพื่อดำเนินการต่อ"
     "skills_button": (1553, 572),        # lower half of the "วิชายุทธ์" icon: LDPlayer's key-mapping overlay (e.g. "R") covers the upper half
+    "more_button": (1552, 350),          # lower half of the HUD's "เพิ่มเติม" icon (guide: "เรามาเรียนรู้วิชาตัวเบากันเถอะ"); its menu then holds "วิชายุทธ์"
+    "support_tab": (415, 202),            # "ซัพพอร์ต" tab of the skills page (guide: "เลือกซัพพอร์ต", arrow points at it)
     "quit_cancel": (653, 618),           # "เล่นต่อ" on "ยืนยันออกจากเกมหรือไม่?" (never the right one)
     "event_popup_close": (1455, 140),    # white X on promo/event banners (not their "ไป" button)
     "load_retry": (940, 618),            # "รับซ้ำ" (retry) on the load-error dialog; NEVER the "ออก" (exit) button

@@ -89,7 +89,8 @@ PRIORITY: list[tuple[str, State]] = [
 GUIDE = "guide_bubble"
 # Bubble texts the bot knows how to act on (see Policy.GUIDE_TARGETS). The pink bubble only
 # *names* the button to press; it is not tappable and its text changes per tutorial step.
-GUIDE_TEXTS = ("guide_skills_text", "guide_boss_text")
+GUIDE_TEXTS = ("guide_skills_text", "guide_boss_text", "guide_more_text",
+               "guide_support_text")
 EVENT_GO = "event_go_button"  # the popup's first-row "ไป" button (looked up only in EVENT_POPUP)
 EQUIP_CLOSE = "equip_offer_close"  # the offer's X (identical to the quick-use X: only looked up in EQUIP_OFFER)
 SKIN_BUTTON = "skin_reward_button"  # "ยืนยัน" of the skin reward (looked up only in SKIN_REWARD)

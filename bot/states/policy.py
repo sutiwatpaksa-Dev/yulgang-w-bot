@@ -14,7 +14,8 @@ from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, S
 GAME_LAUNCH_WAIT_S = 30.0  # cold start (logo, announcement) takes a while
 # bubble text template -> the ui_points button the bubble tells us to press
 AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> halt
-GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon"}
+GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon",
+                 "guide_more_text": "more_button", "guide_support_text": "support_tab"}
 UNKNOWN_CAPTURE_COOLDOWN_S = 60.0  # at most one "unknown screen" picture per minute
 # D32: reward dialog / offline window. A reward or claim button right of this x is never tapped
 # (the quick-use popup's "ใช้" and the paid "ไปเปิดใช้ >>" link live there).
@@ -46,6 +47,7 @@ class Policy:
         self._guide_repeats = 0
         self._auto_wakes = 0
         self._guide_unknown_since: float | None = None
+        self._guide_unknown_seen: float | None = None
         self._last_unknown_capture: float | None = None
         self._loadfail_taps = 0
         self._restarts = 0
@@ -146,7 +148,12 @@ class Policy:
             self._idle_since = None
         if state is not State.GUIDE_HINT:
             self._guide_repeats = 0
-            self._guide_unknown_since = None
+            # An unknown bubble that flickers in and out (FARMING <-> GUIDE_HINT) is one episode:
+            # forget it only after it stayed away for a full grace period.
+            seen = self._guide_unknown_seen
+            if seen is None or now - seen >= self._cfg.guide_unknown_grace_s:
+                self._guide_unknown_since = None
+                self._guide_unknown_seen = None
 
         if state is State.DEAD:
             if self._boss_window_active(now):
@@ -300,6 +307,10 @@ class Policy:
         # Unknown text: often just a tip ("ใช้ยันต์ดินทิพย์สามารถวาร์ปรวดเร็วได้"), so do not stop
         # at once. Keep a picture, carry on with the quest panel, and halt only if it stays.
         self._guide_repeats = 0  # repeat guard is for mapped bubbles; unknown ones use the grace
+        if (self._guide_unknown_seen is not None
+                and now - self._guide_unknown_seen >= self._cfg.guide_unknown_grace_s):
+            self._guide_unknown_since = None  # it was gone for a full grace period: new episode
+        self._guide_unknown_seen = now
         if self._guide_unknown_since is None:
             self._guide_unknown_since = now
             return [Capture("guide_unknown"), *self._on_farming(now)]

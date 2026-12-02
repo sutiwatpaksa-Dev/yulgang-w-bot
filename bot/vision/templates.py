@@ -81,6 +81,11 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "boss_fight_title": TemplateSpec(0.8, (20, 180, 370, 245), "white"),
     "boss_page_def_label": TemplateSpec(0.8, (1150, 215, 1480, 275), "none"),
     "guide_boss_text": TemplateSpec(0.6, (1080, 130, 1420, 215), "white"),
+    # "เรามาเรียนรู้วิชาตัวเบากันเถอะ" (new-account light-body skill quest): the arrow beside the
+    # bubble points at the HUD's "เพิ่มเติม" (More) icon, whose menu then shows "แตะวิชายุทธ์"
+    "guide_more_text": TemplateSpec(0.6, (1100, 300, 1500, 380), "white"),
+    # "เลือกซัพพอร์ต" on the skills page: the arrow beside it points at the "ซัพพอร์ต" tab
+    "guide_support_text": TemplateSpec(0.6, (500, 150, 850, 250), "white"),
     "equip_offer_button": TemplateSpec(0.8, (1000, 600, 1450, 800), "none"),
     "equip_offer_close": TemplateSpec(0.8, (1300, 350, 1450, 480), "white"),
     # D28: thresholds from the real-frame gap, see docs/decisions.md D28
