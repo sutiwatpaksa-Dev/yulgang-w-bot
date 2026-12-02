@@ -63,7 +63,8 @@ class BotConfig:
     unknown_restart_s: float = 90.0  # ... this long -> restart the game
     map_open_max_s: float = 15.0  # map window left open this long -> close it
     guide_unknown_grace_s: float = 30.0  # unknown guide bubble tolerated this long, then halt
-    guide_max_repeats: int = 12  # same guide bubble tapped this many times in a row -> halt
+    jigsaw_wait_s: float = 120.0  # a jigsaw solves itself when left alone; halt only if it stays this long
+    guide_max_repeats: int = 12 # same guide bubble tapped this many times in a row -> halt
     quest_tap_interval_s: float = 15.0  # quest mode: how often to tap the quest tracker
     load_fail_max_retries: int = 3  # "retry" taps on the load-error dialog before restarting the game
     load_fail_retry_wait_s: float = 10.0  # wait after tapping retry
@@ -200,7 +201,7 @@ def load_config(path: str | Path) -> BotConfig:
                 "adb_timeout_s", "boot_timeout_s", "unknown_back_s", "unknown_restart_s",
                 "map_open_max_s", "quest_tap_interval_s", "unknown_halt_s",
                 "load_fail_retry_wait_s", "restart_backoff_base_s", "restart_backoff_max_s",
-                "recovery_give_up_s", "guide_unknown_grace_s", "dungeon_max_s",
+                "recovery_give_up_s", "guide_unknown_grace_s", "jigsaw_wait_s", "dungeon_max_s",
                 "event_go_window_s", "auto_idle_wake_s", "boss_fight_max_s",
                 "equip_window_s", "chapter_title_max_s", "skin_reward_window_s",
                 "promo_close_wait_s", "promo_chain_window_s", "promo_unknown_grace_s",
@@ -257,7 +258,7 @@ def load_config(path: str | Path) -> BotConfig:
     if cfg.on_unknown not in ("halt", "recover"):
         raise ConfigError(f"on_unknown: must be 'halt' or 'recover', got {cfg.on_unknown!r}")
     for key in ("unknown_back_s", "unknown_restart_s", "map_open_max_s", "quest_tap_interval_s",
-                "unknown_halt_s", "guide_unknown_grace_s"):
+                "unknown_halt_s", "guide_unknown_grace_s", "jigsaw_wait_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.unknown_restart_s <= cfg.unknown_back_s:

@@ -342,12 +342,29 @@ def test_menu_screen_that_opened_by_itself_is_closed_with_back(maker):
 
 
 @pytest.mark.parametrize("maker", [make, make_quest])
-def test_jigsaw_halts_and_keeps_a_picture_never_closes_or_solves_it(maker):
-    p, _, _ = maker()
-    actions = p.decide(snap(State.JIGSAW))
-    assert any(isinstance(a, Halt) for a in actions)
-    assert any(isinstance(a, Capture) for a in actions)
-    assert not taps(actions) and not any(isinstance(a, Back) for a in actions)
+def test_jigsaw_is_waited_out_untouched_and_a_stuck_one_halts_with_a_picture(maker):
+    # 2026-12-02: left alone, the game solves the quest jigsaw by itself (fresh2 went on to the
+    # next quest). So: keep one picture, touch nothing, never Back; halt only when it stays.
+    p, cfg, clock = maker(jigsaw_wait_s=100)
+    first = p.decide(snap(State.JIGSAW))
+    assert any(isinstance(a, Capture) for a in first) and not any(isinstance(a, Halt) for a in first)
+    clock.t = 60
+    mid = p.decide(snap(State.JIGSAW))
+    assert not any(isinstance(a, (Halt, Back)) for a in mid) and not taps(mid)
+    assert not any(isinstance(a, Capture) for a in mid)  # one picture per episode
+    clock.t = 101
+    late = p.decide(snap(State.JIGSAW))
+    assert any(isinstance(a, Halt) for a in late) and any(isinstance(a, Capture) for a in late)
+    assert not taps(late) and not any(isinstance(a, Back) for a in late)
+
+
+def test_a_jigsaw_that_solved_itself_starts_a_fresh_wait_next_time():
+    p, _, clock = make_quest(jigsaw_wait_s=100)
+    p.decide(snap(State.JIGSAW))
+    clock.t = 50
+    p.decide(snap(State.FARMING))
+    clock.t = 300
+    assert not any(isinstance(a, Halt) for a in p.decide(snap(State.JIGSAW)))
 def guide_snap(known=True, x=1349, y=537, w=162, h=53):
     matches = {"guide_bubble": Match(x, y, 0.8, w, h)}
     if known:

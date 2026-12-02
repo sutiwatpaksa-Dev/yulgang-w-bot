@@ -50,6 +50,7 @@ class Policy:
         self._guide_unknown_seen: float | None = None
         self._skills_taps: dict[str, int] = {}
         self._skills_total = 0
+        self._jigsaw_since: float | None = None
         self._last_unknown_capture: float | None = None
         self._loadfail_taps = 0
         self._restarts = 0
@@ -148,6 +149,8 @@ class Policy:
                 return self._on_idle_continuous_mode()
         else:
             self._idle_since = None
+        if state is not State.JIGSAW:
+            self._jigsaw_since = None
         if state not in (State.SKILLS_PAGE, State.GUIDE_HINT):
             self._skills_taps.clear()  # the page was left: a later visit starts a fresh count
         if state is not State.GUIDE_HINT:
@@ -217,8 +220,15 @@ class Policy:
         if state is State.JIGSAW:
             # Puzzle screens are the user's to solve. Never Back out of it either: the quest just
             # reopens it (that was the 30-in-90 menu loop).
-            return [Capture("jigsaw"),
-                    Halt("a jigsaw puzzle is open: solve it by hand, then restart the bot")]
+            # 2026-12-02: left alone, the game solves the quest jigsaw by itself, so wait without
+            # touching anything; halt only if it stays open past jigsaw_wait_s.
+            if self._jigsaw_since is None:
+                self._jigsaw_since = now
+                return [Capture("jigsaw"), Wait(5.0)]
+            if now - self._jigsaw_since >= self._cfg.jigsaw_wait_s:
+                return [Capture("jigsaw_stuck"),
+                        Halt("a jigsaw puzzle stayed open: solve it by hand, then restart the bot")]
+            return [Wait(5.0)]
         if state is State.TAP_TO_CONTINUE:
             return [Tap(*self._cfg.point("tap_continue"), label="tap_continue"), Wait(1.5)]
         if state is State.SKILLS_PAGE:
