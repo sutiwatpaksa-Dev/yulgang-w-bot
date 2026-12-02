@@ -9,6 +9,7 @@ from bot.vision.bars import read_bar
 from bot.vision.def_box import DefStabilizer, read_def_box
 from bot.vision.exp_box import ExpReading, ExpStabilizer, read_exp_box
 from bot.vision.guide import find_guide_bubble
+from bot.vision.reddot import classify_skill_dots, find_red_dots
 
 # Checked in this order; the first template found decides the state. Dialogs that are drawn on
 # top of other screens come first (the death dialog over everything, the announcement over the
@@ -78,6 +79,10 @@ PRIORITY: list[tuple[str, State]] = [
     # The boss bubble ("ลองท้าทายบอสผู้เล่นได้แล้ว!") sits under the HUD icons and its pink
     # merges with theirs, so the shape finder misses it: its own text template decides.
     ("guide_boss_text", State.GUIDE_HINT),
+    # skills page: above the bubble (the page's own bubbles, "เลือกซัพพอร์ต" / "เลือกวิชายุทธ์ที่
+    # เรียนรู้ได้", name what the red dots already show; its script follows the dots) and above
+    # the generic menu so the page is not closed by Back
+    ("skills_page_title", State.SKILLS_PAGE),
     ("guide_bubble", State.GUIDE_HINT),
     # Full-screen menus share this back arrow with the character-select screen (listed above,
     # so it wins there). Sits low so dialogs/popups on top of a menu are handled first.
@@ -116,8 +121,9 @@ EXP_STATES = (State.AUTO_MODE, State.IN_DUNGEON, State.FARMING)  # where the EXP
 
 class Detector:
     def __init__(self, library, package: str, guide_finder=find_guide_bubble,
-                 exp_reader=read_exp_box, def_reader=read_def_box):
+                 exp_reader=read_exp_box, def_reader=read_def_box, dot_finder=find_red_dots):
         self._lib = library
+        self._dot_finder = dot_finder
         self._package = package
         self._guide_finder = guide_finder
         self._exp_reader = exp_reader
@@ -153,6 +159,11 @@ class Detector:
                         tm = self._lib.find(frame, text)
                         if tm is not None:
                             matches[text] = tm
+                if state is State.SKILLS_PAGE:
+                    matches.update(classify_skill_dots(self._dot_finder(frame)))
+                    train = self._lib.find(frame, "skill_train_button")
+                    if train is not None:
+                        matches["skill_train_button"] = train
                 if state is State.EQUIP_OFFER:
                     close = self._lib.find(frame, EQUIP_CLOSE)
                     if close is not None:

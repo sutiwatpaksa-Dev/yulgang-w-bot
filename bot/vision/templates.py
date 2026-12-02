@@ -86,6 +86,10 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "guide_more_text": TemplateSpec(0.6, (1100, 300, 1500, 380), "white"),
     # "เลือกซัพพอร์ต" on the skills page: the arrow beside it points at the "ซัพพอร์ต" tab
     "guide_support_text": TemplateSpec(0.6, (500, 150, 850, 250), "white"),
+    # skills page ("วรยุทธ์" header) and its orange "ฝึกปรือ" button; thresholds from the real-frame
+    # gap, see tests/test_vision_real_frames.py
+    "skills_page_title": TemplateSpec(0.8, (60, 10, 300, 90), "none"),
+    "skill_train_button": TemplateSpec(0.8, (1150, 760, 1480, 890), "none"),
     "equip_offer_button": TemplateSpec(0.8, (1000, 600, 1450, 800), "none"),
     "equip_offer_close": TemplateSpec(0.8, (1300, 350, 1450, 480), "white"),
     # D28: thresholds from the real-frame gap, see docs/decisions.md D28

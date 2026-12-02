@@ -70,6 +70,9 @@ WITH_BUBBLE = {"mk2": (541, 235), "mk5": (548, 235), "mk7": (547, 234),
                "newacct_lv5_frogs1": (1290, 337),
                # skills page, "เลือกซัพพอร์ต" bubble (arrow points at the support tab)
                "newacct_support_guide1": (659, 197), "newacct_skills_page2": (655, 199),
+               # skills page, "เลือกวิชายุทธ์ที่เรียนรู้ได้" (shape finder sees it; the page's own
+               # script, not the bubble table, handles it)
+               "newacct_skills_page3": (549, 162),
                # pink tip bubbles ("ดันเจี้ยน EXP เปิดแล้ว" etc.): real bubbles, unmapped texts
                "levelgate1": (1184, 184), "guide_tip1": (530, 377),
                # the personal-boss page's own bubble "เลือกแท็บส่วนตัว!" (boss_guide1's bubble

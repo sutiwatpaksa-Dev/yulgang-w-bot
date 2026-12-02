@@ -48,6 +48,8 @@ class Policy:
         self._auto_wakes = 0
         self._guide_unknown_since: float | None = None
         self._guide_unknown_seen: float | None = None
+        self._skills_taps: dict[str, int] = {}
+        self._skills_total = 0
         self._last_unknown_capture: float | None = None
         self._loadfail_taps = 0
         self._restarts = 0
@@ -146,6 +148,8 @@ class Policy:
                 return self._on_idle_continuous_mode()
         else:
             self._idle_since = None
+        if state not in (State.SKILLS_PAGE, State.GUIDE_HINT):
+            self._skills_taps.clear()  # the page was left: a later visit starts a fresh count
         if state is not State.GUIDE_HINT:
             self._guide_repeats = 0
             # An unknown bubble that flickers in and out (FARMING <-> GUIDE_HINT) is one episode:
@@ -217,6 +221,8 @@ class Policy:
                     Halt("a jigsaw puzzle is open: solve it by hand, then restart the bot")]
         if state is State.TAP_TO_CONTINUE:
             return [Tap(*self._cfg.point("tap_continue"), label="tap_continue"), Wait(1.5)]
+        if state is State.SKILLS_PAGE:
+            return self._on_skills_page(snap)
         if state is State.MENU_SCREEN:
             # Menus open on their own after rewards. Closing is the safe default; the bot never
             # taps inside (no accidental buying/equipping). Auto-equip is a separate decision.
@@ -319,6 +325,34 @@ class Policy:
                     Halt("an unknown guide bubble stayed open: add its text template to "
                          "GUIDE_TARGETS (see captures/)")]
         return self._on_farming(now)
+
+    # offsets from a red dot to the centre of what it marks (measured on the real page, 1600x900)
+    _SKILLS_STEPS = (("red_dot_tab", -60, 21), ("red_dot_slot", -44, 44),
+                     ("skill_train_button", 0, 0))
+    _SKILLS_TRIES = 2        # presses of one target per visit of the page
+    _SKILLS_TOTAL_MAX = 30   # presses over the whole run: the quest is one-off, more means a loop
+
+    def _on_skills_page(self, snap: Snapshot) -> list[Action]:
+        """Quest mode: follow the game's red dots on the skills page: support tab -> the slot that
+        can be trained -> "ฝึกปรือ"; nothing left to press -> Back. Every tap is placed from a
+        dot/template matched in this frame; a target that keeps being pressed without the page
+        changing stops the bot (no endless loop)."""
+        if not self._quest_mode:
+            return [Back(), Wait(1.5)]
+        for name, dx, dy in self._SKILLS_STEPS:
+            m = snap.matches.get(name)
+            # a tab keeps its red dot after it is pressed: each target gets two tries per visit,
+            # then the next step is taken (never starve the later steps)
+            if m is None or self._skills_taps.get(name, 0) >= self._SKILLS_TRIES:
+                continue
+            self._skills_total += 1
+            if self._skills_total > self._SKILLS_TOTAL_MAX:
+                return [Capture("skills_page_stuck"),
+                        Halt("skills page pressed again and again without progress: "
+                             "check the screen by hand")]
+            self._skills_taps[name] = self._skills_taps.get(name, 0) + 1
+            return [Tap(m.x + dx, m.y + dy, label=name), Wait(2.0)]
+        return [Back(), Wait(1.5)]
 
     def _dungeon_window_active(self, now: float) -> bool:
         """Inside / just after a dungeon or a boss fight: the quest panel is not reachable and
