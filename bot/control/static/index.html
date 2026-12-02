@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="yg-token" content="__YG_TOKEN__">
+<title>Yulgang</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="top-left">
+    <strong id="machine" class="machine">Yulgang</strong>
+    <span id="ram" class="chip">RAM ว่าง: —</span>
+    <span id="summary" class="summary"></span>
+  </div>
+  <button id="stop-all" class="btn danger" type="button">หยุดทั้งหมด</button>
+</header>
+
+<div id="banners" class="banners"></div>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<main>
+  <section id="cards" class="cards" aria-label="อินสแตนซ์"></section>
+
+  <section class="alerts-box">
+    <h2>การแจ้งเตือนล่าสุด</h2>
+    <ul id="alerts" class="alerts"></ul>
+    <p id="alerts-empty" class="muted">ยังไม่มีการแจ้งเตือน</p>
+  </section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

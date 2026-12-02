@@ -4,7 +4,10 @@ Everything with the outside world is injected (Popen factory, clocks, sleep, fre
 instance manager, alert sink) so the whole policy is testable with fakes. tick() does one pass of
 the state machine; run() loops tick() until every instance has reached a final state.
 
-States: queued -> booting (emulator starting) -> running -> (hung | stopping) ->
+Interactive mode (autostart=False, used by the control panel): instances start "idle" (no slot,
+nothing rendered) and only run after request_start(); serve() ticks until asked to shut down.
+
+States: idle (interactive only) -> queued -> booting (emulator starting) -> running -> (hung | stopping) ->
         backoff -> booting/running ...      final: stopped | needs_human | failed
 
 Exit codes of the bot (bot.runner): 0 stopped -> stopped; 1 halt -> needs_human (NEVER restarted);
@@ -53,6 +56,9 @@ class _Inst:
     def __init__(self, index: int):
         self.index = index
         self.state = "queued"
+        self.mode: str | None = None
+        self.last_exit: int | None = None
+        self.restart_after = False
         self.proc = None
         self.started_at = 0.0
         self.restarts = 0
@@ -73,8 +79,9 @@ class FleetOrchestrator:
                  wall: Callable[[], float] = time.time,
                  free_ram: Callable[[], int | None] = read_free_ram_mb,
                  manager=None, alert: Callable[[str], None] | None = None,
-                 python: str | None = None):
+                 python: str | None = None, autostart: bool = True):
         self._cfg = cfg
+        self._autostart = autostart
         self._popen = popen
         self._clock = clock
         self._sleep = sleep
@@ -84,6 +91,10 @@ class FleetOrchestrator:
         self._alert_fn = alert or self._default_alert
         self._python = python or sys.executable
         self._insts: dict[int, _Inst] = {i: _Inst(i) for i in cfg.active}
+        if not autostart:
+            for x in self._insts.values():
+                x.state = "idle"
+        self._shutdown = False
         self._begun = False
         self._max_parallel: int | None = None
         self._next_launch_at = float("-inf")
@@ -112,9 +123,12 @@ class FleetOrchestrator:
         paths.fleet_dir.mkdir(parents=True, exist_ok=True)
         self._max_parallel = self._cfg.resolve_max_parallel()
         self._unlink(paths.fleet_stop)
-        for i in self._insts:
-            self._cfg.render(i)
-            self._unlink(self._cfg.stop_path(i))
+        for i, inst in self._insts.items():
+            if self._autostart:
+                self._cfg.render(i)
+                self._unlink(self._cfg.stop_path(i))
+            elif inst.state == "idle":  # an adopted (running) bot keeps its files
+                self._unlink(self._cfg.stop_path(i))
 
     @staticmethod
     def _unlink(path) -> None:
@@ -129,9 +143,11 @@ class FleetOrchestrator:
         """Graceful stop of the whole fleet (stop files); nothing is restarted afterwards."""
         self._stop_all(self._clock())
 
-    def _stop_all(self, now: float) -> None:
-        self._stopping_all = True
+    def _stop_all(self, now: float, latch: bool = True) -> None:
+        if latch:
+            self._stopping_all = True
         for i, inst in self._insts.items():
+            inst.restart_after = False
             self._write_stop(i)
             if inst.state in ("queued", "backoff", "booting"):
                 inst.state = "stopped"
@@ -153,7 +169,11 @@ class FleetOrchestrator:
             self._begin()
         now = self._clock()
         if not self._stopping_all and self._cfg.paths.fleet_stop.exists():
-            self.request_stop()
+            if self._autostart:
+                self.request_stop()
+            else:  # interactive: `bot.fleet stop` stops every bot but does not end the panel
+                self._unlink(self._cfg.paths.fleet_stop)
+                self._stop_all(now, latch=False)
         for inst in list(self._insts.values()):
             if inst.state == "booting":
                 self._tick_booting(inst, now)
@@ -163,7 +183,7 @@ class FleetOrchestrator:
                 self._tick_closing(inst, now)
         if self.aborted is None:
             self._check_aborts(now)
-        if not self._stopping_all:
+        if not self._stopping_all and self.aborted is None:
             self._launch_step(now)
         self._write_fleet_status(now)
 
@@ -178,6 +198,108 @@ class FleetOrchestrator:
             self._sleep(TICK_S)
         failed = any(x.state == "failed" for x in self._insts.values())
         return 1 if self.aborted is not None or failed else 0
+
+    def serve(self, should_stop: Callable[[], bool],
+              drain: Callable[[], None] = lambda: None) -> int:
+        """Interactive loop: drain() commands, tick(); never ends because all instances finished.
+        After should_stop() every bot is stopped gracefully; returns when no instance holds a slot."""
+        if not self._begun:
+            self._begin()
+        while True:
+            if not self._shutdown and should_stop():
+                self._shutdown = True
+                self.request_stop()
+            drain()
+            self.tick()
+            if self._shutdown and not any(x.state in _HOLDS_SLOT for x in self._insts.values()):
+                return 0
+            self._sleep(TICK_S)
+
+    # ---- interactive commands (called from the orchestrator thread only) ----------------------
+    def _get(self, i: int) -> _Inst:
+        self._cfg.check_allowed(i)
+        inst = self._insts.get(i)
+        if inst is None:
+            raise FleetError("not_allowed")
+        return inst
+
+    def request_start(self, i: int, mode: str | None = None) -> bool:
+        inst = self._get(i)
+        if self._stopping_all or self.aborted is not None:
+            return False
+        if inst.state not in ("idle", "stopped", "needs_human", "failed"):
+            return False
+        if not self._begun:
+            self._begin()
+        self._cfg.render(i, mode)  # may raise: the caller reports a bad config
+        inst.mode = mode
+        inst.failures = 0
+        inst.restart_after = False
+        inst.state = "queued"
+        return True
+
+    def _stop_inst(self, inst: _Inst, now: float) -> bool:
+        if inst.state in ("running", "hung"):
+            self._write_stop(inst.index)
+            inst.state = "stopping"
+            inst.closing_since = now
+            return True
+        if inst.state in ("queued", "backoff", "booting"):
+            inst.state = "stopped"
+            return True
+        return inst.state == "stopping"
+
+    def request_stop_instance(self, i: int) -> bool:
+        inst = self._get(i)
+        inst.restart_after = False
+        return self._stop_inst(inst, self._clock())
+
+    def request_restart(self, i: int) -> bool:
+        inst = self._get(i)
+        if inst.state in ("idle", "stopped", "needs_human", "failed"):
+            return self.request_start(i, inst.mode)
+        if self._stopping_all or self.aborted is not None:
+            return False
+        if not self._stop_inst(inst, self._clock()):
+            return False
+        if inst.state == "stopped":  # was queued/backoff: no process to wait for
+            self._requeue(inst)
+        else:
+            inst.restart_after = True
+        return True
+
+    @staticmethod
+    def _requeue(inst: _Inst) -> None:
+        inst.restart_after = False
+        inst.failures = 0
+        inst.state = "queued"
+
+    def clear_abort(self) -> None:
+        """Lift the latched abort (RAM / disconnect storm / halt rate) so bots may be started again."""
+        self.aborted = None
+        self._halts.clear()
+        self._disc.clear()
+        self._last_ram_at = None
+        if not self._shutdown:
+            self._stopping_all = False
+
+    def adopt(self, i: int, proc) -> None:
+        """Take over a bot process found already running (started by an earlier panel)."""
+        inst = self._get(i)
+        inst.proc = proc
+        inst.state = "running"
+        inst.started_at = self._clock()
+
+    def snapshot(self) -> list:
+        now = self._clock()
+        rows = []
+        for i, x in sorted(self._insts.items()):
+            live = x.state in ("running", "hung", "stopping")
+            rows.append({"index": i, "state": x.state, "exp_per_min": x.exp if live else None,
+                         "uptime_s": int(now - x.started_at) if live else 0,
+                         "restarts": x.restarts, "last_alert": x.last_alert,
+                         "last_exit": x.last_exit, "mode": x.mode})
+        return rows
 
     # ---- launching -----------------------------------------------------------------------------------------
     def _launch_step(self, now: float) -> None:
@@ -308,14 +430,19 @@ class FleetOrchestrator:
             if now - inst.closing_since < limit:
                 return
             inst.proc.kill()
+            code = -9
+        inst.last_exit = code
         inst.proc = None
         inst.exp = None
         if hung and not self._stopping_all:
             self._schedule_restart(inst, now)
         else:
             inst.state = "stopped"
+            if inst.restart_after:
+                self._requeue(inst)
 
     def _on_exit(self, inst: _Inst, code: int, now: float) -> None:
+        inst.last_exit = code
         inst.proc = None
         inst.exp = None
         if self._stopping_all or code == 0:
@@ -370,7 +497,7 @@ class FleetOrchestrator:
             self._alert_fn(kind)
         except Exception as e:  # an alert sink must never break the stop
             log.warning("fleet alert failed (%s)", type(e).__name__)
-        self._stop_all(now)
+        self._stop_all(now, latch=self._autostart)
 
     def _default_alert(self, kind: str) -> None:
         text = ABORT_TEXT.get(kind, "Fleet stopped")

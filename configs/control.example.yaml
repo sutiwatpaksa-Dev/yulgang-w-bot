@@ -1,0 +1,50 @@
+# Control panel config (D39). Copy to configs/control.local.yaml (git-ignored) and edit.
+# Never put accounts or passwords in this file.
+#
+# Start with:  launcher\Control-Panel.bat   (or: python -m bot.control serve, inside WSL)
+# The panel starts/stops bot processes ONLY. It never opens or closes an emulator (open them yourself)
+# and it never sends a tap or key to the game.
+
+machine_id: pc-main              # a short name shown at the top of the page (letters, digits, _ . -)
+port: 8765                       # the page is served on 127.0.0.1:<port> only
+
+# The instances the panel may touch. Any index that is not listed here is refused everywhere.
+# modes: any of monster | level | quest (sell is never allowed). default_mode is used until you pick one.
+# bot_config: the bot config the instance runs with (its ldplayer_path etc.); if it contains
+# ldplayer_index it must equal `index`. The panel forces ldplayer_index and adb_port itself.
+instances:
+  - index: 2
+    label: fresh2                # 1..20 chars of letters, digits, _ -
+    bot_config: config/bot.example.yaml   # change to your own config/*.local.yaml
+    modes: [quest, level, monster]
+    default_mode: quest
+
+  # Instance 0 is the MAIN account. It is refused unless BOTH hold:
+  #   1. the line `main_account_opt_in: "yes-instance-0-is-my-main-account"` below is present (exactly), and
+  #   2. instance 0 is listed here.
+  # Every start of instance 0 then still asks for a confirmation in the page.
+  # Instance 0 and instance 1 (a clone of the same account) can NEVER be listed together, and
+  # the panel refuses to start one of them while the other emulator is running.
+  # - index: 0
+  #   label: main
+  #   bot_config: config/bot.example.yaml
+  #   modes: [quest, level]
+  #   default_mode: quest
+# main_account_opt_in: "yes-instance-0-is-my-main-account"
+
+# Limits (defaults shown)
+# max_parallel: 2                # bots started at the same time
+# stagger_s: 60                  # seconds between two starts (>= 30)
+# min_free_ram_mb: 800           # free RAM below this = emergency stop of every bot (and a banner)
+# start_min_free_ram_mb: 1000    # a start is refused while free RAM is below this
+# preview_min_interval_s: 15     # screen preview: at most one screenshot per instance per this many seconds (>= 5)
+
+# Optional timing (defaults shown)
+# backoff_min_s: 60              # restart delay after a driver failure: 60, 120, 240 ... capped
+# backoff_max_s: 900
+# hung_grace_s: 30               # hung bot: wait this long after the stop file, then kill it
+# boot_timeout_s: 180
+# stop_grace_s: 60               # on a stop: wait this long for the bot to exit before killing it
+# halt_rate_per_h: 6             # more halts than this per hour = emergency stop
+# disconnect_storm: {n: 5, window_s: 300}
+# launch_prefix: []              # [] = start bots with the same Python as the panel (inside WSL)
