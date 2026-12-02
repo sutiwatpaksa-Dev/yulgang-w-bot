@@ -1,0 +1,69 @@
+# Fleet config example (D35). Copy to configs/fleet.local.yaml (git-ignored) and edit.
+# Never put accounts or passwords in this file.
+#
+# SAFETY: instance 0 is the main test account. It must NEVER be listed. The fleet refuses to
+# start, modify, launch or stop any index that is not in `instances`.
+
+machine_id: pc-main            # a short name for this machine (letters, digits, _ . -)
+
+instances: [1, 2, 3]           # the LDPlayer indexes the fleet may run (>= 1; index 0 is refused)
+count: 3                       # how many of them to run now (1..60): the first `count` listed
+template: 0                    # instance cloned by `create` (only READ from; never modified)
+name_prefix: yg                # new instances are named <prefix><index>, e.g. yg1
+
+cpu: 2                         # 1..4
+memory_mb: 2048                # 256 512 1024 1536 2048 3072 4096 6144 8192
+resolution: [1600, 900, 240]   # width, height, dpi (the bot is built for 1600x900)
+
+max_parallel: auto             # 'auto' = value measured by `calibrate` (else 2), or an integer >= 1
+stagger_s: 60                  # seconds between two launches (>= 30)
+
+# bot config used as the template of every instance: change to your own config/*.local.yaml
+# (ldplayer_path, mode, farm_monster ...); the example file only works as a placeholder
+base_bot_config: config/bot.example.yaml
+
+# per-instance overrides of bot config keys (validated against the bot config).
+# ldplayer_index / adb_port / ldplayer_path are set by the fleet and cannot be overridden.
+overrides: {}
+#  2:
+#    revive_mode: revive_in_place
+
+# Character profile (D37). Chosen PER INSTANCE and only at account creation ('startup'):
+# it is asked/applied by `python -m bot.fleet create N [--class X --gender Y]`, never when running.
+# `random` (class, gender) is resolved ONCE per instance with a seeded RNG (profile_seed + machine_id
+# + index) and stored in runtime/fleet/<i>/profile.json; it is never re-rolled.
+# The keys are written into each instance's bot.yaml (char_class, char_gender, char_name, faction)
+# for the FUTURE new-account states: the current bot does not read them yet.
+# class: sword ninja spear harp saber healer archer | random      gender: male | female | random
+# faction: none | good | evil | fate. Keep `none`: the user picks the faction by hand in the game
+# (ฝ่ายผู้ใช้เลือกเอง: บอทหยุดรอที่ Lv.8 แล้วแจ้งเตือน). There is no `random` for faction.
+profile_seed: 0
+profiles:
+  default:
+    char_class: random
+    char_gender: random
+    char_name: random
+    faction: none
+# per instance: put the same keys in overrides, e.g.  overrides: {1: {char_class: archer, char_gender: female}}
+# (current test instance profile: archer / female / random name)
+
+abort:                         # stop the WHOLE fleet gracefully (and alert once) when:
+  min_free_ram_mb: 1500        #   free RAM of the host falls below this
+  halt_rate_per_h: 6           #   more than this many instance halts happen within one hour
+  disconnect_storm:            #   n disconnects happen within window_s seconds (all instances)
+    n: 5
+    window_s: 300
+
+# How the bot processes are started. [] = directly with the Python that runs the orchestrator
+# (the orchestrator itself runs inside WSL). Example for a Windows-side orchestrator:
+# launch_prefix: [wsl.exe, -d, Ubuntu-24.04, -u, root, --cd, /mnt/c/path/to/repo, --, env, PYTHONPATH=.]
+launch_prefix: []
+
+# Optional timing (defaults shown)
+# backoff_min_s: 60            # restart delay after a driver failure: 60, 120, 240 ... capped
+# backoff_max_s: 900
+# hung_grace_s: 30             # hung bot: wait this long after the stop file, then kill it
+# boot_timeout_s: 180          # emulator must finish booting within this
+# stop_grace_s: 60             # on a stop: wait this long for the bot to exit before killing it
+# run_s: 3600                  # waves (accepted, NOT implemented yet): run this long ...
+# rest_s: 600                  # ... then rest this long

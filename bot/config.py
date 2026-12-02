@@ -17,6 +17,10 @@ from bot.ui_points import DEFAULT_POINTS
 
 MODES = ("monster", "level", "quest")
 REVIVE_MODES = ("revive_spawn", "revive_in_place", "revive_in_place_free")
+# D37: new-account profile (consumed by future account-creation states; the fleet writes these)
+CHAR_CLASSES = ("sword", "ninja", "spear", "harp", "saber", "healer", "archer")
+CHAR_GENDERS = ("male", "female")
+FACTIONS = ("none", "good", "evil", "fate")  # none = the bot stops at the faction screen (user picks)
 
 
 def ld_tool(ldplayer_path: str, exe: str) -> str:
@@ -117,6 +121,11 @@ class BotConfig:
     notify_status_interval_s: float = 10.0  # logs/status.json refresh
     notify_timeout_s: float = 10.0  # per toast/sound subprocess (1..60)
     notify_exit_flush_s: float = 15.0  # at exit wait this long for queued toasts to go out
+    # D37: character profile for account creation only; not used by the farming states yet
+    char_class: str | None = None
+    char_gender: str | None = None
+    char_name: str = "random"
+    faction: str = "none"
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
@@ -166,9 +175,12 @@ def load_config(path: str | Path) -> BotConfig:
 
     values = dict(raw)
     str_keys = ("ldplayer_path", "mode", "adb_path", "package", "activity", "revive_mode",
-                "on_unknown")
+                "on_unknown", "char_name", "faction")
     for key in str_keys:
         if key in values:
+            _check_type(key, values[key], str)
+    for key in ("char_class", "char_gender"):
+        if values.get(key) is not None:
             _check_type(key, values[key], str)
     if values.get("farm_monster") is not None:
         _check_type("farm_monster", values["farm_monster"], str)
@@ -228,6 +240,14 @@ def load_config(path: str | Path) -> BotConfig:
         raise ConfigError(f"mode: must be one of {MODES}, got {cfg.mode!r}")
     if cfg.revive_mode not in REVIVE_MODES:
         raise ConfigError(f"revive_mode: must be one of {REVIVE_MODES}, got {cfg.revive_mode!r}")
+    if cfg.char_class is not None and cfg.char_class not in CHAR_CLASSES:
+        raise ConfigError(f"char_class: must be one of {CHAR_CLASSES}, got {cfg.char_class!r}")
+    if cfg.char_gender is not None and cfg.char_gender not in CHAR_GENDERS:
+        raise ConfigError(f"char_gender: must be one of {CHAR_GENDERS}, got {cfg.char_gender!r}")
+    if cfg.faction not in FACTIONS:
+        raise ConfigError(f"faction: must be one of {FACTIONS}, got {cfg.faction!r}")
+    if not cfg.char_name or len(cfg.char_name) > 20 or any(ord(c) < 32 for c in cfg.char_name):
+        raise ConfigError("char_name: 1..20 characters ('random' = the game's random name)")
     if cfg.mode == "monster" and not cfg.farm_monster:
         raise ConfigError("farm_monster: required when mode is 'monster'")
     for key in ("adb_port", "poll_interval_s", "stall_seconds", "death_window_s",

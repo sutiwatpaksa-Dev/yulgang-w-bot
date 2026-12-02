@@ -72,6 +72,12 @@ hp_low_ratio: 0.3
 # offline_no_button_s: 15.0       # หน้ารางวัลออฟไลน์: ไม่เจอปุ่ม "รับ" / ไม่เจอ X นานเท่านี้ (หา X ไม่เจอ = จับภาพแล้วหยุดบอท)
 # offline_max_taps: 3             # กดรวม ("รับ" + X) เกินกี่ครั้งภายใน 120 วินาที -> หยุดบอท
 
+# โปรไฟล์ตัวละครสำหรับสร้างบัญชีใหม่ (D37) — ฟลีตเป็นผู้เขียนค่าเหล่านี้ บอทปัจจุบันยังไม่อ่านไปใช้
+# char_class: archer              # sword | ninja | spear | harp | saber | healer | archer (ไม่ใส่ = ไม่กำหนด)
+# char_gender: female             # male | female (ไม่ใส่ = ไม่กำหนด)
+# char_name: random               # ชื่อตัวละคร 1..20 ตัวอักษร หรือ random
+# faction: none                   # none | good | evil | fate — none = ผู้ใช้เลือกฝ่ายเอง (บอทหยุดรอที่ Lv.8 แล้วแจ้งเตือน)
+
 # แจ้งเตือนในเครื่อง (D31) — ไฟล์สถานะ logs/status.json + logs/alerts.log เปิดเสมอ; ข้อความแจ้งเตือนเป็นข้อความตายตัว ไม่มี path/ข้อมูลแอคเคาท์
 # บอทหยุด/ไดรเวอร์ล้ม/ถูกสั่งหยุด จะแจ้งเสมอ ไม่ขึ้นกับสวิตช์ด้านล่าง
 # notify_toast: true              # แจ้งเตือนเดสก์ท็อป Windows (ผ่าน scripts/notify_toast.ps1; ไม่มี PowerShell/interop = ปิดเอง)
