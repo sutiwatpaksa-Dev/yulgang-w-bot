@@ -16,8 +16,8 @@ if not exist "%ROOT%\configs\control.local.yaml" (
 
 call :probe
 if "%UP%"=="1" (
-  echo The control panel is already running. Opening the browser ...
-  start "" "%URL%/"
+  echo The control panel is already running. Opening its window ...
+  call :openui
   endlocal
   exit /b 0
 )
@@ -35,8 +35,8 @@ timeout /t 2 /nobreak >nul
 goto :wait
 
 :ready
-echo Control panel is up. Opening the browser ...
-start "" "%URL%/"
+echo Control panel is up. Opening its window ...
+call :openui
 endlocal
 exit /b 0
 
@@ -47,6 +47,19 @@ echo running or the port is busy, 3 = bad configs\control.local.yaml). See docs\
 pause
 endlocal
 exit /b 1
+
+:openui
+rem app mode: a stand-alone window (no tabs / address bar) in Edge or Chrome; else the default browser
+set "APPBROWSER="
+for %%P in ("%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" "%LocalAppData%\Google\Chrome\Application\chrome.exe") do (
+  if not defined APPBROWSER if exist %%P set "APPBROWSER=%%~P"
+)
+if defined APPBROWSER (
+  start "" "%APPBROWSER%" --app=%URL%/ --window-size=1280,860
+) else (
+  start "" "%URL%/"
+)
+exit /b 0
 
 :probe
 rem sets UP: 1 = /healthz answered, 0 = not

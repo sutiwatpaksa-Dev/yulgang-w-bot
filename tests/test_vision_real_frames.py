@@ -88,7 +88,8 @@ TRUTH = {
                          # character-creation screens share the same back arrow
                          "newacct_char_create1", "newacct_archer_female1",
                          "newacct_customize1", "newacct_name_dialog1", "newacct_support_guide1",
-                         "newacct_skills_page2", "newacct_skills_page3"}, None),
+                         "newacct_skills_page2", "newacct_skills_page3",
+                         "boss_page_def32_51"}, None),
     # same art as the login background, so it is also present in the login frame
     "loading_gate_art": ({"load1", "r3", "fresh_login1"}, None),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows

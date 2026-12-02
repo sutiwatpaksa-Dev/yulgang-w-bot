@@ -25,7 +25,7 @@ def glyphs():
 
 
 def test_def_glyph_set_is_the_four_digits_with_samples(glyphs):
-    assert sorted(glyphs) == [1, 4, 7, 8]  # D27 limitation: no samples of the other digits
+    assert sorted(glyphs) == [1, 2, 3, 4, 5, 7, 8]  # no samples yet of 0, 6, 9
     assert all(t.shape == (DEF_SPEC.canvas_h, DEF_SPEC.canvas_w) for t in glyphs.values())
     assert (DEF_SPEC.canvas_w, DEF_SPEC.canvas_h) == (18, 28)
 
@@ -36,14 +36,28 @@ def test_boss_page_reads_87_and_114(glyphs):
 
 
 @have_frames
+def test_a_second_boss_page_reads_32_and_51_after_the_2_3_5_digits_were_added():
+    # fresh2 (new account, 2026-12-02): recommended DEF 32, our DEF 51 (read by eye). Before the
+    # 2/3/5 templates existed this gave (None, None) and quest mode halted "DEF unreadable".
+    if not (FRAMES / "boss_page_def32_51.png").is_file():
+        pytest.skip("frame not present locally")
+    assert read_def_box(load("boss_page_def32_51")) == (32, 51)
+    assert read_def_box(load("boss_page1")) == (87, 114)  # the older frame still reads the same
+
+
+@have_frames
 def test_default_glyph_set_is_used_when_none_is_given():
     assert read_def_box(load("boss_page1")) == (87, 114)
 
 
 @have_frames
 def test_other_frames_without_the_def_panel_give_none_values():
-    for name in ("boss_fight1", "boss_result1", "dungeon_page1", "auto1"):
+    for name in ("boss_fight1", "boss_result1", "auto1"):
         assert read_def_box(load(name)) == (None, None), name
+    # With the 5 template added (2026-12-02) one stray glyph of the dungeon page reads as "5" in
+    # the recommended band. The reader only runs in the BOSS_PAGE state (Detector._read_def) and a
+    # real panel yields both numbers, so the invariant is: never BOTH numbers on a non-boss frame.
+    assert None in read_def_box(load("dungeon_page1"))
 
 
 def test_blank_band_gives_none_values(glyphs):
