@@ -22,3 +22,6 @@ captures/
 
 # runtime logs
 logs/
+
+# launcher stop-file
+launcher/.stop
