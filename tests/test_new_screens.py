@@ -133,7 +133,9 @@ def test_gear_banner_boss_prompt_taps_the_matched_row_in_quest_mode(library, fra
 
 @have_frames
 def test_other_screens_do_not_become_the_new_states(library, frames):
-    new = {"chapter_title1": State.CHAPTER_TITLE, "skin_reward1": State.SKIN_REWARD}
+    # newacct_chapter1_field1: the card over the live field, found by the D36 word variant
+    new = {"chapter_title1": State.CHAPTER_TITLE, "skin_reward1": State.SKIN_REWARD,
+           "newacct_chapter1_field1": State.CHAPTER_TITLE}
     for name, img in frames.items():
         st = fresh(library).detect(img, PKG).state
         if name in new:

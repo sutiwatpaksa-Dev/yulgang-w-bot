@@ -26,6 +26,8 @@ TRUTH = {
     "indungeon1": (274, 108), "indungeon2": (5206, 417),
     "indungeon3": (12619, 968), "indungeon4": (13238, 986),
     "squirrel_quest1": (233, 217),  # frame added 2026-12-01 12:15 (box visible: 233 / 217)
+    # dungeon with the "(+100%)" bonus: 6-digit EXP; read by eye from the image: 145191 / 5979
+    "dungeon_equip_variant1": (145191, 5979),
 }
 
 have_frames = pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not present locally")

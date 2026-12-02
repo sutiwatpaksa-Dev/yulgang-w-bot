@@ -29,6 +29,7 @@ PRIORITY: list[tuple[str, State]] = [
     ("equip_offer_button", State.EQUIP_OFFER),
     # D28: full-screen cards. Below the dialogs above, above the cutscene/menu/guide cues.
     ("chapter_title_label", State.CHAPTER_TITLE),
+    ("chapter_title_word", State.CHAPTER_TITLE),  # D36: the card drawn over the live field
     ("skin_reward_title", State.SKIN_REWARD),
     ("mount_choice_button", State.MOUNT_CHOICE),
     ("jigsaw_instruction", State.JIGSAW),
@@ -70,6 +71,7 @@ PRIORITY: list[tuple[str, State]] = [
     ("quick_use_title", State.POPUP_QUICKUSE),
     ("map_globe", State.MAP_OPEN),
     ("cutscene_skip", State.CUTSCENE),
+    ("cutscene_skip_b", State.CUTSCENE),  # D36: same button on a gold backdrop (white-text mask)
     ("tap_to_continue_text", State.TAP_TO_CONTINUE),
     # pseudo-template: found by shape/colour. Below popups/dialogs, above plain menus so a
     # bubble inside a menu (e.g. "learn skill") is followed instead of the menu being closed.

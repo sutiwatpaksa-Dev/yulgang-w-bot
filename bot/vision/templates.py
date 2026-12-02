@@ -86,6 +86,12 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     # D28: thresholds from the real-frame gap, see docs/decisions.md D28
     "boss_challenge_row_dim": TemplateSpec(0.45, (1100, 560, 1500, 730), "white_dim"),
     "chapter_title_label": TemplateSpec(0.6, (500, 90, 1100, 160), "white"),
+    # D36 (one real frame each, thresholds from the gap over every frame in tests/frames):
+    # the chapter card drawn over the live field (word "บทที่" only; hit 1.00 vs <= 0.34) and the
+    # skip button on a gold background where the yellow mask is polluted: white text core of
+    # "ข้าม" (hits 1.00 on all 6 frames showing it vs <= 0.31; the in-fight "ออก" button <= 0.29)
+    "chapter_title_word": TemplateSpec(0.6, (550, 310, 1050, 400), "white"),
+    "cutscene_skip_b": TemplateSpec(0.7, (1400, 0, 1600, 120), "white"),
     "skin_reward_title": TemplateSpec(0.6, (850, 200, 1450, 290), "white"),
     "skin_reward_button": TemplateSpec(0.6, (600, 740, 1000, 880), "white"),
     # D29: close-X of promo/event windows (the only thing the bot may tap there) and the money

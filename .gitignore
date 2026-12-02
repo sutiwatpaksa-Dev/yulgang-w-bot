@@ -25,3 +25,8 @@ logs/
 
 # launcher stop-file
 launcher/.stop
+
+# multi-instance fleet runtime files (per-instance configs, logs, stop files, fleet_status.json)
+runtime/
+captures2/
+logs2/

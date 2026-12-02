@@ -64,6 +64,8 @@ FRAMES = Path(__file__).resolve().parent.parent / "tests" / "frames"
 WITH_BUBBLE = {"mk2": (541, 235), "mk5": (548, 235), "mk7": (547, 234),
                "s3": (1367, 534), "skill0": (1349, 537),
                "quit1": (1366, 535), "guide2": (1360, 539),
+               # new account: "แตะเพื่อเริ่มเควสหลักสิ" bubble (unmapped text, never tapped)
+               "newacct_guide1": (562, 235), "newacct_ingame_lv1": (554, 235),
                # pink tip bubbles ("ดันเจี้ยน EXP เปิดแล้ว" etc.): real bubbles, unmapped texts
                "levelgate1": (1184, 184), "guide_tip1": (530, 377),
                # the personal-boss page's own bubble "เลือกแท็บส่วนตัว!" (boss_guide1's bubble

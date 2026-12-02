@@ -45,6 +45,10 @@ TRUTH = {
         {"now", "now2", "pz1", "cut2"},
         {"r2", "r3", "r4", "r5", "r6", "s3", "s4", "s5", "s6", "g1", "g3", "m1", "w2", "d1",
          "dead1", "white", "auto1", "flat2"}),
+    # D36 variants, one real frame each (see tests/test_newacct_screens.py for the score gaps)
+    "cutscene_skip_b": (
+        {"newacct_cutscene_elder1", "q1", "q4", "pz1", "now", "now2"}, None),
+    "chapter_title_word": ({"newacct_chapter1_field1"}, None),
     "auto_mode_title": (
         {"auto1"},
         {"r2", "r3", "r4", "r5", "r6", "s3", "s4", "s5", "s6", "g1", "g3", "m1", "m2", "w2",
@@ -67,14 +71,18 @@ TRUTH = {
     # the pet / reward result dialogs (D32) carry the same "ยินดีด้วยได้รับ" title (0.87)
     "dungeon_result_title": ({"dungeon_result1", "dungeon_result_pet1", "reward_result2"}, None),
     "dungeon_page_title": ({"dungeon_page1"}, None),
-    "dungeon_timer_label": ({"indungeon1", "indungeon2", "indungeon3", "indungeon4"}, None),
+    "dungeon_timer_label": ({"indungeon1", "indungeon2", "indungeon3", "indungeon4",
+                             "dungeon_equip_variant1"}, None),
     "event_go_button": ({"quicklevel1", "event1"}, None),
     # character-select's arrow differs (0.67), no clash; the market pages share the back arrow
     "menu_back_arrow": ({"menu1", "jigsaw1", "boss_page1", "market_buy1", "market_sell1",
                          "market_sell_form1", "market_sell_form2", "market_stall1",
-                         "market_listed1"}, None),
+                         "market_listed1",
+                         # character-creation screens share the same back arrow
+                         "newacct_char_create1", "newacct_archer_female1",
+                         "newacct_customize1", "newacct_name_dialog1"}, None),
     # same art as the login background, so it is also present in the login frame
-    "loading_gate_art": ({"load1", "r3"}, None),
+    "loading_gate_art": ({"load1", "r3", "fresh_login1"}, None),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows
     "hud_caret": (
         {"r6", "s3", "s4", "s5", "s6", "g3", "d1"},

@@ -34,7 +34,7 @@ HITS = {
 # The X is drawn identically on the "ใช้ด่วน" quick-use popup (at x=1355 vs 1380 here), so
 # equip_offer_close alone cannot tell the popups apart: it is only looked up once the offer
 # button has decided the state.
-EQUIP_X_FRAMES = {"boss_result1", "menu1"}
+EQUIP_X_FRAMES = {"boss_result1", "menu1", "dungeon_equip_variant1"}  # variant: button "ติดตั้งเดี๋ยวนี้"
 
 
 @pytest.fixture(scope="module")
