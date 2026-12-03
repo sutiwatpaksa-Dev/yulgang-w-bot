@@ -24,6 +24,8 @@ class Executor:
         self._sleep = sleep
         self._capture_dir = Path(capture_dir)
         self._clock = clock
+        # optional observer (the run log): on_capture(reason, file_name); never breaks the executor
+        self.on_capture: Callable[[str, str], None] | None = None
 
     def execute(self, actions: list[Action], frame: np.ndarray) -> str | None:
         """Run actions in order. Returns the halt reason if a Halt was reached, else None."""
@@ -59,4 +61,9 @@ class Executor:
             path = self._capture_dir / f"{stamp}_{safe}_{n}.png"
             n += 1
         path.write_bytes(cv2.imencode(".png", frame)[1].tobytes())
+        if self.on_capture is not None:
+            try:
+                self.on_capture(reason, path.name)
+            except Exception:
+                pass
         return path

@@ -31,3 +31,8 @@ launcher/.stop
 runtime/
 captures2/
 logs2/
+
+# structured run log / diagnostics bundle (docs/logging.md)
+events.jsonl*
+run-summary.json
+diag-*.zip

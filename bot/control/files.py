@@ -37,6 +37,32 @@ def read_status(path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+SUMMARY_NUM = ("duration_s", "exit_code", "state_changes", "captures", "heartbeats")
+SUMMARY_STR = ("run_id", "started_at", "ended_at", "updated_at", "last_state", "halt_reason")
+
+
+def read_summary(path) -> dict | None:
+    """The few fields of run-summary.json the panel shows; None when the file is missing, partial,
+    not an object or has none of them. Wrongly typed values are dropped, text is cut."""
+    data = read_status(path)
+    if data is None:
+        return None
+    out: dict = {}
+    for k in SUMMARY_NUM:
+        v = data.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = v
+        elif k == "exit_code" and k in data and v is None:
+            out[k] = None
+    for k in SUMMARY_STR:
+        v = data.get(k)
+        if isinstance(v, str):
+            out[k] = v[:200]
+        elif k in ("ended_at", "halt_reason") and k in data and v is None:
+            out[k] = None
+    return out if any(v is not None for v in out.values()) else None
+
+
 def parse_alert_line(line: str) -> dict | None:
     """'<date> <time> <kind> | <text> [| <detail>]' (bot) or '<date>T<time> fleet <kind> | <text>'."""
     m = _ALERT_RE.match(line.strip())

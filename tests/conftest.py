@@ -28,3 +28,13 @@ def fake_run(monkeypatch):
         return run
     monkeypatch.setattr("bot.notify.default_run", run)
     return run
+
+
+@pytest.fixture(autouse=True)
+def no_real_git(monkeypatch):
+    """The run log asks git for the commit at start; tests never spawn it."""
+    try:
+        import bot.runrecorder  # noqa: F401
+    except ImportError:
+        return
+    monkeypatch.setattr("bot.runrecorder.git_commit", lambda *a, **k: "testcommit")

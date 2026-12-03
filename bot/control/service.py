@@ -97,6 +97,8 @@ class ControlService:
         self._snap: list = orch.snapshot()
         self._aborted = None
         self._statuses: dict = {}
+        self._summaries: dict = {}
+        self._sum_cache: dict = {}  # index -> ((mtime_ns, size), summary)
         self._state: dict = {}
         self._stop_evt = threading.Event()
         self._thread: threading.Thread | None = None
@@ -153,12 +155,30 @@ class ControlService:
         for row in snap:
             if row["state"] in ("running", "hung", "stopping"):
                 statuses[row["index"]] = files.read_status(self._cfg.paths.status_file(row["index"]))
+        summaries = {row["index"]: self._read_summary(row["index"]) for row in snap}
         with self._lock:
             self._pending.clear()
             self._snap = snap
             self._aborted = self._orch.aborted
             self._statuses = statuses
+            self._summaries = summaries
             self._build()
+
+    def _read_summary(self, i: int):
+        """run-summary.json of instance i (docs/logging.md), re-read only when the file changed."""
+        try:
+            path = self._cfg.paths.logs_dir(i) / "run-summary.json"
+            st = path.stat()
+            sig = (st.st_mtime_ns, st.st_size)
+            cached = self._sum_cache.get(i)
+            if cached is not None and cached[0] == sig:
+                return cached[1]
+            summary = files.read_summary(path)
+            self._sum_cache[i] = (sig, summary)
+            return summary
+        except Exception:  # missing file or anything odd: the panel simply shows no summary
+            self._sum_cache.pop(i, None)
+            return None
 
     def _execute(self, cmd: dict) -> None:
         action, i = cmd["action"], cmd["index"]
@@ -285,7 +305,8 @@ class ControlService:
                 "game_state": st.get("state") if isinstance(st.get("state"), str) else None,
                 "online": st.get("online") if isinstance(st.get("online"), bool) else None,
                 "emulator": (bool(self._emus.get(i, False)) if self._emus is not None else None),
-                "note": self._notes.get(i), "can": can})
+                "note": self._notes.get(i), "can": can,
+                "summary": self._summaries.get(i)})
         warnings = []
         if self._ram is None:
             warnings.append("ram_unreadable")

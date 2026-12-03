@@ -64,7 +64,9 @@ def default_runner(argv: list, timeout: float) -> RunResult:
 
 
 class _ConnectivityError(Exception):
-    pass
+    def __init__(self, message: str, brief: str | None = None):
+        super().__init__(message)
+        self.brief = brief if brief is not None else message  # short text for the run log
 
 
 MAX_ERROR_TEXT = 240
@@ -93,15 +95,49 @@ def _describe_failure(r: RunResult) -> str:
 
 class AdbDriver:
     def __init__(self, cfg: BotConfig, runner: Runner = default_runner,
-                 sleep: Callable[[float], None] = time.sleep):
+                 sleep: Callable[[float], None] = time.sleep,
+                 timer: Callable[[], float] = time.perf_counter):
         self._cfg = cfg
         self._run = runner
         self._sleep = sleep
+        self._timer = timer
         self._physical = bool(cfg.adb_serial)  # a real device / box phone, not an LDPlayer instance
         self._ldconsole = "" if self._physical else ld_tool(cfg.ldplayer_path, "ldconsole.exe")
         self._frame_size: tuple[int, int] | None = None  # (w, h) of the last screencap
         # counters for the run summary (docs/logging): things the driver quietly recovered from
-        self.stats: dict[str, int] = {"screencap_salvaged": 0, "screencap_retries": 0}
+        # plus per-call timing (every _adb call, recovery included; screencap counted separately)
+        self.stats: dict[str, float] = {
+            "screencap_salvaged": 0, "screencap_retries": 0,
+            "calls": 0, "total_ms": 0.0, "max_ms": 0.0,
+            "screencap_calls": 0, "screencap_total_ms": 0.0, "screencap_max_ms": 0.0}
+        # optional observer (the run log): on_event(kind, **fields); it can never break the driver
+        self.on_event: Callable[..., None] | None = None
+
+    def _emit(self, kind: str, **fields) -> None:
+        hook = self.on_event
+        if hook is None:
+            return
+        try:
+            hook(kind, **fields)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _brief(e) -> str:
+        """Short printable error text for events (the driver's own errors are already short)."""
+        text = "".join(c if c.isprintable() else " " for c in str(e))
+        return " ".join(text.split())[:300]
+
+    def _record_timing(self, args: tuple, started: float) -> None:
+        ms = max(0.0, (self._timer() - started) * 1000.0)
+        st = self.stats
+        st["calls"] += 1
+        st["total_ms"] = round(st["total_ms"] + ms, 3)
+        st["max_ms"] = round(max(st["max_ms"], ms), 3)
+        if "screencap" in args:
+            st["screencap_calls"] += 1
+            st["screencap_total_ms"] = round(st["screencap_total_ms"] + ms, 3)
+            st["screencap_max_ms"] = round(max(st["screencap_max_ms"], ms), 3)
 
     # ---- public API ---------------------------------------------------------
 
@@ -115,6 +151,7 @@ class AdbDriver:
                 last = e
                 if attempt == 0:
                     self.stats["screencap_retries"] += 1
+                    self._emit("screencap_retry", attempt=1, reason=self._brief(e))
                     self._sleep(0.5)
                 continue
             img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
@@ -124,6 +161,7 @@ class AdbDriver:
             last = DriverError("screencap returned an invalid image")
             if attempt == 0:
                 self.stats["screencap_retries"] += 1
+                self._emit("screencap_retry", attempt=1, reason="invalid image")
         raise DriverError(f"screencap failed twice: {last}")
 
     def _to_device(self, x: float, y: float) -> tuple[int, int]:
@@ -212,13 +250,15 @@ class AdbDriver:
         try:
             r = self._run(argv, self._cfg.adb_timeout_s)
         except CommandTimeout as e:
-            raise _ConnectivityError(str(e)) from e
+            raise _ConnectivityError(
+                str(e), brief=f"timeout after {self._cfg.adb_timeout_s}s") from e
         if r.returncode == 0:
             return r.stdout
         if "screencap" in argv and _is_decodable_png(r.stdout):
             # Seen 2026-12-02: exit 1 but a complete PNG on stdout and an empty stderr. The picture is
             # good, so use it (and count it) instead of failing the whole bot.
             self.stats["screencap_salvaged"] += 1
+            self._emit("screencap_salvaged")
             return r.stdout
         # connectivity patterns are looked up in stderr and the head of stdout only
         probe = (r.stderr + r.stdout[:500]).decode("utf-8", "replace")
@@ -227,15 +267,33 @@ class AdbDriver:
         raise DriverError(f"adb command failed ({r.returncode}): {_describe_failure(r)}")
 
     def _adb(self, *args: str) -> bytes:
-        argv = [self._cfg.adb_path, "-s", self._cfg.serial, *args]
-        last: Exception | None = None
-        for step in ("plain", "retry", "restart_server", "reboot"):
-            if step == "restart_server":
-                self._restart_server()
-            elif step == "reboot":
-                self.reboot_emulator()
+        started = self._timer()
+        try:
+            return self._adb_ladder(args)
+        finally:
             try:
-                return self._attempt(argv)
-            except _ConnectivityError as e:
-                last = e
-        raise DriverError(f"adb unreachable after full recovery: {last}")
+                self._record_timing(args, started)
+            except Exception:
+                pass
+
+    def _adb_ladder(self, args: tuple) -> bytes:
+        argv = [self._cfg.adb_path, "-s", self._cfg.serial, *args]
+        cmd = " ".join(args[:2])  # e.g. "shell input", "exec-out screencap": no arguments, no paths
+        last: Exception | None = None
+        try:
+            for step in ("plain", "retry", "restart_server", "reboot"):
+                if step == "restart_server":
+                    self._restart_server()
+                elif step == "reboot":
+                    self.reboot_emulator()
+                try:
+                    return self._attempt(argv)
+                except _ConnectivityError as e:
+                    last = e
+                    self._emit("adb_retry", step=step, cmd=cmd, error=self._brief(e.brief))
+            err = DriverError(f"adb unreachable after full recovery: {last}")
+            err.event_text = f"unreachable after full recovery: {last.brief}"  # no command line
+            raise err
+        except DriverError as e:
+            self._emit("adb_failure", cmd=cmd, error=self._brief(getattr(e, "event_text", e)))
+            raise

@@ -126,6 +126,9 @@ class BotConfig:
     notify_status_interval_s: float = 10.0  # logs/status.json refresh
     notify_timeout_s: float = 10.0  # per toast/sound subprocess (1..60)
     notify_exit_flush_s: float = 15.0  # at exit wait this long for queued toasts to go out
+    # structured run log (docs/logging.md): logs/events.jsonl + logs/run-summary.json
+    runlog_enabled: bool = True
+    heartbeat_interval_s: float = 60.0  # one "heartbeat" event + summary refresh this often (> 0)
     # D37: character profile for account creation only; not used by the farming states yet
     char_class: str | None = None
     char_gender: str | None = None
@@ -200,7 +203,7 @@ def load_config(path: str | Path) -> BotConfig:
         if key in values:
             _check_type(key, values[key], int)
     for key in ("auto_equip", "notify_toast", "notify_sound", "notify_disconnect",
-                "notify_purchase"):
+                "notify_purchase", "runlog_enabled"):
         if key in values:
             _check_type(key, values[key], bool)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
@@ -215,7 +218,7 @@ def load_config(path: str | Path) -> BotConfig:
                 "disconnect_retap_s", "disconnect_no_button_s", "reward_no_button_s",
                 "reward_window_s", "offline_no_button_s", "notify_cooldown_s", "notify_stall_s",
                 "notify_no_progress_s", "notify_status_interval_s", "notify_timeout_s",
-                "notify_exit_flush_s"):
+                "notify_exit_flush_s", "heartbeat_interval_s"):
         if key in values:
             _check_type(key, values[key], float)
             values[key] = float(values[key])
@@ -322,6 +325,8 @@ def load_config(path: str | Path) -> BotConfig:
             raise ConfigError(f"{key}: must be 0 (off) or >= 60")
     if cfg.notify_status_interval_s <= 0:
         raise ConfigError("notify_status_interval_s: must be > 0")
+    if cfg.heartbeat_interval_s <= 0:
+        raise ConfigError("heartbeat_interval_s: must be > 0")
     if not 1 <= cfg.notify_timeout_s <= 60:
         raise ConfigError("notify_timeout_s: must be between 1 and 60")
     if cfg.promo_back_max < 0:

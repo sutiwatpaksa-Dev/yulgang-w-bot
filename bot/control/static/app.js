@@ -113,6 +113,7 @@
     c.fRestarts = fact(dl, 'รีสตาร์ท');
     c.fEmu = fact(dl, 'อีมูเลเตอร์');
     c.fAlert = fact(dl, 'แจ้งเตือนล่าสุด');
+    c.fRun = fact(dl, 'รันล่าสุด');
     c.fNote = fact(dl, 'หมายเหตุ');
     c.root.appendChild(dl);
 
@@ -200,6 +201,16 @@
     }).catch(function () { /* the page keeps working when one poll fails */ });
   }
 
+  // run-summary.json (docs/logging.md): state changes, captures, heartbeats of the last run
+  function runSummaryText(s) {
+    if (!s || typeof s !== 'object') { return '—'; }
+    var parts = [];
+    if (typeof s.state_changes === 'number') { parts.push(s.state_changes + ' เปลี่ยนสถานะ'); }
+    if (typeof s.captures === 'number') { parts.push(s.captures + ' ภาพ'); }
+    if (typeof s.heartbeats === 'number') { parts.push(s.heartbeats + ' heartbeat'); }
+    return parts.length ? parts.join(' · ') : '—';
+  }
+
   function yesNo(v) { return v === true ? 'ใช่' : (v === false ? 'ไม่' : '—'); }
 
   function updateCard(c, row) {
@@ -218,6 +229,7 @@
       alert += ' (exit ' + row.last_exit + ')';
     }
     c.fAlert.textContent = alert;
+    c.fRun.textContent = runSummaryText(row.summary);
     c.fNote.textContent = row.note ? reasonText(row.note) : '—';
 
     var editable = !!STARTABLE[row.state];

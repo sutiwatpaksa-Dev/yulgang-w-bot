@@ -90,3 +90,7 @@ hp_low_ratio: 0.3
 # notify_status_interval_s: 10    # อัปเดต logs/status.json ทุกกี่วินาที (> 0)
 # notify_timeout_s: 10            # เวลาสูงสุดของคำสั่ง toast/เสียงแต่ละครั้ง (1..60)
 # notify_exit_flush_s: 15         # ตอนบอทออก รอส่ง toast ที่ค้างคิวสูงสุดกี่วินาที (>= 0)
+
+# ล็อกแบบมีโครงสร้าง (docs/logging.md) — logs/events.jsonl (JSON Lines หมุนไฟล์ 5 MB x 5) + logs/run-summary.json; ไม่มีภาพ/รหัสผ่าน/ชื่อแอคเคาท์
+# runlog_enabled: true            # false = ไม่เขียน events.jsonl / run-summary.json (bot.log, status.json, alerts.log ยังอยู่)
+# heartbeat_interval_s: 60        # เขียนเหตุการณ์ heartbeat และอัปเดต run-summary.json ทุกกี่วินาที (> 0)

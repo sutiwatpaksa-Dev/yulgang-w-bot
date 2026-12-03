@@ -316,9 +316,11 @@ def build_channels(cfg, log_dir: str | Path, clock: Callable[[], float],
 # ---- the notifier --------------------------------------------------------------------------------
 
 class Notifier:
-    def __init__(self, channels, cfg, clock: Callable[[], float]):
+    def __init__(self, channels, cfg, clock: Callable[[], float],
+                 on_alert: Callable[[Event], None] | None = None):
         self._cfg = cfg
         self._clock = clock
+        self._on_alert = on_alert  # mirror of every alert that passes the filters (run log)
         self._sync = [c for c in channels if not c.threaded]
         self._async = [c for c in channels if c.threaded]
         self._lock = threading.Lock()
@@ -367,6 +369,11 @@ class Notifier:
         self._last[kind] = now
         self._counts[kind] = self._counts.get(kind, 0) + 1
         self.last_alert = (kind, now)
+        if self._on_alert is not None:
+            try:
+                self._on_alert(event)
+            except Exception:
+                pass
         for ch in self._sync:
             self._call(ch, event)
         for ch in self._async:
@@ -427,11 +434,12 @@ class Notifier:
 class Monitor:
     """Feeds every step to the deriver and the status file; sends the final alert at exit."""
 
-    def __init__(self, cfg, channels, status: StatusFile | None, clock: Callable[[], float]):
+    def __init__(self, cfg, channels, status: StatusFile | None, clock: Callable[[], float],
+                 on_alert: Callable[[Event], None] | None = None):
         self._cfg = cfg
         self._status = status
         self.deriver = EventDeriver(cfg, clock)
-        self.notifier = Notifier(channels, cfg, clock)
+        self.notifier = Notifier(channels, cfg, clock, on_alert=on_alert)
         if status is not None:
             status.set_counters(lambda: self.notifier.summary()["counts"])
         self._warned = False
