@@ -67,6 +67,30 @@ class _ConnectivityError(Exception):
     pass
 
 
+MAX_ERROR_TEXT = 240
+_PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def _is_decodable_png(data: bytes) -> bool:
+    if not data.startswith(_PNG_MAGIC):
+        return False
+    return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) is not None
+
+
+def _describe_failure(r: RunResult) -> str:
+    """A short, printable description of a failed adb command. Never the raw output: a screencap
+    that fails can carry a whole PNG, and one such error once wrote 1.9 MB to the log."""
+    text = r.stderr.decode("utf-8", "replace")
+    text = "".join(c if c.isprintable() else " " for c in text)
+    text = " ".join(text.split())
+    if len(text) > MAX_ERROR_TEXT:
+        text = text[:MAX_ERROR_TEXT] + "..."
+    out = f"stderr={text!r}" if text else "stderr empty"
+    if r.stdout:
+        out += f"; stdout {len(r.stdout)} bytes"
+    return out
+
+
 class AdbDriver:
     def __init__(self, cfg: BotConfig, runner: Runner = default_runner,
                  sleep: Callable[[float], None] = time.sleep):
@@ -76,18 +100,31 @@ class AdbDriver:
         self._physical = bool(cfg.adb_serial)  # a real device / box phone, not an LDPlayer instance
         self._ldconsole = "" if self._physical else ld_tool(cfg.ldplayer_path, "ldconsole.exe")
         self._frame_size: tuple[int, int] | None = None  # (w, h) of the last screencap
+        # counters for the run summary (docs/logging): things the driver quietly recovered from
+        self.stats: dict[str, int] = {"screencap_salvaged": 0, "screencap_retries": 0}
 
     # ---- public API ---------------------------------------------------------
 
     def screencap(self):
         """Return the current screen as a BGR ndarray."""
+        last: DriverError | None = None
         for attempt in range(2):
-            data = self._adb("exec-out", "screencap", "-p")
+            try:
+                data = self._adb("exec-out", "screencap", "-p")
+            except DriverError as e:       # a one-off command failure: look once more before giving up
+                last = e
+                if attempt == 0:
+                    self.stats["screencap_retries"] += 1
+                    self._sleep(0.5)
+                continue
             img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
             if img is not None:
                 self._frame_size = (img.shape[1], img.shape[0])
                 return img
-        raise DriverError("screencap returned an invalid image twice")
+            last = DriverError("screencap returned an invalid image")
+            if attempt == 0:
+                self.stats["screencap_retries"] += 1
+        raise DriverError(f"screencap failed twice: {last}")
 
     def _to_device(self, x: float, y: float) -> tuple[int, int]:
         """Reference (1600x900) coordinates -> the device's own coordinates.
@@ -178,10 +215,16 @@ class AdbDriver:
             raise _ConnectivityError(str(e)) from e
         if r.returncode == 0:
             return r.stdout
-        text = (r.stderr + r.stdout).decode("utf-8", "replace").strip()
-        if _CONNECTIVITY_RE.search(text):
-            raise _ConnectivityError(text)
-        raise DriverError(f"adb command failed ({r.returncode}): {text}")
+        if "screencap" in argv and _is_decodable_png(r.stdout):
+            # Seen 2026-12-02: exit 1 but a complete PNG on stdout and an empty stderr. The picture is
+            # good, so use it (and count it) instead of failing the whole bot.
+            self.stats["screencap_salvaged"] += 1
+            return r.stdout
+        # connectivity patterns are looked up in stderr and the head of stdout only
+        probe = (r.stderr + r.stdout[:500]).decode("utf-8", "replace")
+        if _CONNECTIVITY_RE.search(probe):
+            raise _ConnectivityError(_describe_failure(r))
+        raise DriverError(f"adb command failed ({r.returncode}): {_describe_failure(r)}")
 
     def _adb(self, *args: str) -> bytes:
         argv = [self._cfg.adb_path, "-s", self._cfg.serial, *args]
