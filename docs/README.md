@@ -18,6 +18,7 @@
 | [requirements.md](requirements.md) · [scope.md](scope.md) | ความต้องการและขอบเขต |
 | [control-panel-design.md](control-panel-design.md) | ร่างออกแบบแผงควบคุม (อนุมัติแล้ว → D39) |
 | [box-phone-option.md](box-phone-option.md) | **ทางเลือกใช้ box phone / มือถือจริงแทน emulator** (ข้อเสนอ ยังไม่ทดลอง) |
+| [box-runbook.md](box-runbook.md) | **คู่มือทดลอง box phone ครั้งแรก** (สำหรับคนหน้าเครื่อง box): ตัวตรวจแบบอ่านอย่างเดียว `tools/box_probe.py`, อ่านผล PASS/WARN/FAIL, สร้าง config, แผนขยาย 1→3→10→20→40, เงื่อนไขหยุด |
 
 ## ความรู้จากเกมจริง
 | เอกสาร | เนื้อหา |

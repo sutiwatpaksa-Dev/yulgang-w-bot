@@ -1,0 +1,46 @@
+# Bot config for BOX PHONES (real Android phones on USB). Example only: placeholders, nothing real.
+# Copy to config/bot.box.local.yaml (git-ignored), or let tools/box_make_config.py write it for you
+# from a probe result. Read docs/box-runbook.md first. Never put accounts or passwords in this file.
+# (ไฟล์ตัวอย่าง: คัดลอกเป็น config/bot.box.local.yaml แล้วแก้ หรือให้ box_make_config.py สร้างให้)
+#
+# There is no ldplayer_path here: a phone has no LDPlayer. Because of that `adb_path` is REQUIRED.
+# The control panel adds `adb_serial` for each phone from configs/control.local.yaml, so it is not
+# written here (one file is shared by all phones). A standalone run of one phone would add
+#   adb_serial: "SERIAL_FROM_ADB_DEVICES"
+# (the serial printed by `adb devices`; USB serials are never `adb connect`ed; ip:port ones are).
+
+# The adb you use (the same adb.exe the box software uses is fine; one adb server is shared, avoid
+# starting a second, different adb version: it will kill the first server).
+# (ที่อยู่ adb.exe ของเครื่องนี้ — ใส่ "adb" ถ้าอยู่ใน PATH)
+adb_path: "C:/path/to/platform-tools/adb.exe"
+
+# The game package and launcher activity. These are the defaults; the probe tells you the real ones
+# for the phone (docs/box-phone-option.md section 9: the ".ld" build may be LDPlayer-only).
+# Uncomment and change ONLY if the probe report says "package differs" (copy its config lines).
+# (เปิดบรรทัดนี้เฉพาะเมื่อรายงาน probe บอกว่าแพ็กเกจต่าง)
+# package: "com.efun.aerxjhw.sea.ld"
+# activity: "com.efun.lqs.android.MainActivity"
+
+mode: quest              # quest | level | monster (the panel overrides it per instance)
+runlog_enabled: true     # keep events.jsonl / run-summary.json: they are how you diagnose a box run
+
+# --- Screen: the bot needs a 16:9 logical screen (reference 1600x900) -------------------------------
+# A real phone is ~20:9 (SM-G981U: 1080x2400). The idea is to set the display size BY HAND, once:
+#   adb -s <serial> shell wm size 1600x900
+#   adb -s <serial> shell wm density 240
+# and undo with `wm size reset` / `wm density reset`. THIS IS UNVERIFIED on the box phones: whether it
+# works, survives a reboot, and whether the game draws correctly must be tested on ONE phone first.
+# No tool in this repo changes the screen size for you. Nothing to configure here.
+# (ต้องตั้งขนาดจอ 16:9 ด้วยมือ ยังไม่ยืนยันว่าใช้ได้ ลองเครื่องเดียวก่อน ย้อนกลับด้วย wm size reset)
+
+# --- Keep the screen awake ---------------------------------------------------------------------------
+# A sleeping screen makes screencap return a black frame. Turn on "Stay awake" in Developer options
+# for each phone (by hand, while it is on USB power). The probe reports it as `stay_awake`; WARN means off.
+# (เปิด "Stay awake" ในตัวเลือกนักพัฒนา เพื่อให้จอไม่ดับตอนเสียบสาย)
+
+# --- Abort conditions (stop and investigate; do not scale up) ------------------------------------------
+#  - adb failures keep growing on a phone (see `python -m bot.diag analyze`)
+#  - battery temperature above 42 C, or a phone that is hot to the touch
+#  - USB resets / phones dropping from `adb devices`
+#  - the PC CPU stays above 85%
+# (หยุดทันทีถ้า adb ล้มซ้ำ, เครื่องร้อนเกิน 42 C, USB หลุด, CPU PC เกิน 85% ต่อเนื่อง)

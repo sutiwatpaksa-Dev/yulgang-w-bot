@@ -1,0 +1,44 @@
+# Control panel config for BOX PHONES. Example only: placeholders, nothing real.
+# Copy to configs/control.local.yaml (git-ignored), or let tools/box_make_config.py write it from a probe
+# result (python tools/box_make_config.py runtime/probe/box-probe-<time>.json). Read docs/box-runbook.md first.
+# Never put accounts or passwords in this file.
+# (ไฟล์ตัวอย่างสำหรับ box: คัดลอกเป็น configs/control.local.yaml หรือให้ box_make_config.py สร้างให้)
+#
+# The panel starts/stops bot processes ONLY. It never reboots a phone and never sends a tap or key.
+
+machine_id: box-pc               # a short name shown at the top of the page
+port: 8765                       # served on 127.0.0.1:<port> only
+
+# One entry per phone. `adb_serial` is the serial printed by `adb devices` (USB serial "XXXXXXXX" or
+# "ip:port"). Use indexes from 10 up: 0 is the main account and 1 is its clone, never use them here.
+# bot_config is the shared bot config (config/bot.box.example.yaml shows what goes in it: adb_path,
+# package, activity). Each phone must already show a 16:9 screen (the unverified `wm size` approach,
+# see the bot config example) and have "stay awake" on.
+# (index เริ่มที่ 10; serial ดูจาก adb devices; ห้ามใช้ index 0 และ 1)
+instances:
+  - index: 10
+    label: box01
+    bot_config: config/bot.box.local.yaml
+    adb_serial: "SERIAL_FROM_ADB_DEVICES_1"
+    modes: [quest, level]
+    default_mode: quest
+
+  - index: 11
+    label: box02
+    bot_config: config/bot.box.local.yaml
+    adb_serial: "SERIAL_FROM_ADB_DEVICES_2"
+    modes: [quest, level]
+    default_mode: quest
+
+# Fleet limits suited to a box (a phone costs the PC almost nothing; the bot processes are the load).
+# Start with ONE running bot and scale 1 -> 3 -> 10 -> 20 -> 40 as docs/box-runbook.md says.
+max_parallel: 5                  # bots started at the same time
+stagger_s: 30                    # seconds between two starts (>= 30)
+min_free_ram_mb: 800             # free RAM below this = emergency stop
+start_min_free_ram_mb: 1000      # a start is refused below this
+preview_min_interval_s: 30       # screen preview: one screenshot per phone per this many seconds
+
+# Abort conditions: stop all bots and investigate when any of these happens
+#  - adb failures keep growing on a phone      - battery temperature above 42 C
+#  - USB resets / phones dropping from `adb devices`   - PC CPU above 85% for minutes
+# (หยุดทุกบอทแล้วตรวจ: adb ล้มซ้ำ, ร้อนเกิน 42 C, USB หลุด, CPU เกิน 85% ต่อเนื่อง)
