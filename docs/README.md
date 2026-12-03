@@ -8,6 +8,7 @@
 | [launcher.md](launcher.md) | ตัวเปิดบอทแบบดับเบิลคลิก (เมนู เริ่ม/หยุด/สถานะ) ไม่ต้องพิมพ์คำสั่ง |
 | [control.md](control.md) | **แผงควบคุมหลายเครื่อง** (หน้าเว็บในเครื่อง): ตั้งค่า, เปิดใช้, ปุ่มแต่ละปุ่ม, บัญชีหลัก, แก้ปัญหา |
 | [fleet.md](fleet.md) | ฟลีตแบบคำสั่ง (`python -m bot.fleet`): สร้างอินสแตนซ์ใหม่, สอบเทียบ, รันหลายตัว |
+| [../skills/README.md](../skills/README.md) | **skill สำหรับ Claude Code** (`box-phone-run`: รันบนมือถือจริง/box) และวิธีติดตั้ง |
 | [logging.md](logging.md) | **ล็อกและการวินิจฉัย**: แผนที่ไฟล์ล็อก, `events.jsonl`/`run-summary.json`, `python -m bot.diag analyze` / `bundle`, ความเป็นส่วนตัว, ตารางแก้ปัญหา |
 
 ## ออกแบบและการตัดสินใจ

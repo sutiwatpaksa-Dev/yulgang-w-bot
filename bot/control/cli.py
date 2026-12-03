@@ -98,6 +98,18 @@ def _install_signals(stop: threading.Event):
     return restore
 
 
+def _audit_sink(fleet_dir):
+    """`panel-audit.jsonl` next to the fleet files: every command the panel received (who asked, what,
+    and whether it was accepted, refused or rejected). Never the token. Best effort."""
+    try:
+        import time
+        from bot.runlog import RunLog, new_run_id
+        runlog = RunLog(fleet_dir / "panel-audit.jsonl", new_run_id(), time.monotonic, time.time)
+        return lambda rec: runlog.event("command", **rec)
+    except Exception:
+        return None
+
+
 def _serve(cfg, orchestrator_factory, runner, scan, free_ram, pid_alive, encode) -> int:
     paths = cfg.paths
     lock = paths.lock
@@ -141,7 +153,8 @@ def _serve(cfg, orchestrator_factory, runner, scan, free_ram, pid_alive, encode)
 
         preview = PreviewCache(capture, encode, min_interval_s=cfg.preview_min_interval_s)
         try:
-            server = make_server(service, preview, new_token(), cfg.port, STATIC_DIR)
+            server = make_server(service, preview, new_token(), cfg.port, STATIC_DIR,
+                                 audit=_audit_sink(paths.fleet_dir))
         except OSError:
             _err(f"cannot listen on port {cfg.port} (is another panel running?)")
             return EXIT_ERROR

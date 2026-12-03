@@ -98,13 +98,32 @@ class _Handler(BaseHTTPRequestHandler):
         return self.server.server_address[1]
 
     def _guard(self) -> bool:
+        self._reject = None
         if not check_host(self.headers.get("Host"), self._port()):
+            self._reject = "host"
             self._send(403, b"forbidden")
             return False
         if not check_origin(self.headers.get("Origin"), self._port()):
+            self._reject = "origin"
             self._send(403, b"forbidden")
             return False
         return True
+
+    def _audit(self, outcome: str, reason, r=None, body=None) -> None:
+        """Who asked the panel to do what, and what happened (accepted / refused / rejected).
+        Never the token or the body text; a failing sink never breaks the request."""
+        try:
+            ua = "".join(c if c.isprintable() else " " for c in (self.headers.get("User-Agent") or ""))
+            rec = {"outcome": outcome, "reason": reason,
+                   "action": getattr(r, "action", None) if r else None,
+                   "index": getattr(r, "index", None) if r else None,
+                   "mode": body.get("mode") if isinstance(body, dict) else None,
+                   "confirm_main": bool(isinstance(body, dict) and body.get("confirm_main") is True),
+                   "peer": f"{self.client_address[0]}:{self.client_address[1]}",
+                   "origin": self.headers.get("Origin"), "ua": " ".join(ua.split())[:120]}
+            self.server.audit(rec)
+        except Exception:
+            pass
 
     # ---- methods ---------------------------------------------------------------------------------
     def do_OPTIONS(self):
@@ -155,6 +174,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self._guard():
+            self._audit("rejected", self._reject, route("POST", self.path))
             return
         r = route("POST", self.path)
         if r is None:
@@ -162,9 +182,11 @@ class _Handler(BaseHTTPRequestHandler):
         srv = self.server
         sent = (self.headers.get("X-YG-Token") or "").encode("utf-8", "replace")
         if not secrets.compare_digest(sent, srv.token.encode("utf-8")):
+            self._audit("rejected", "token", r)     # e.g. a button pressed in a page from before a panel restart
             return self._send(403, b"forbidden")
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if ctype != "application/json":
+            self._audit("rejected", "content-type", r)
             return self._send(415, b"json only")
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -179,6 +201,7 @@ class _Handler(BaseHTTPRequestHandler):
                 pass
             return self._send(413, b"body too large")
         if r.index is not None and not srv.service.is_allowed(r.index):
+            self._audit("rejected", "not_allowed", r)
             return self._send(403, b"forbidden")
         raw = self.rfile.read(length) if length else b"{}"
         try:
@@ -192,6 +215,7 @@ class _Handler(BaseHTTPRequestHandler):
             cmd.update(index=r.index, mode=body.get("mode"),
                        confirm_main=body.get("confirm_main") is True)
         ok, reason = srv.service.submit(cmd)
+        self._audit("accepted" if ok else "refused", None if ok else reason, r, body)
         if ok:
             return self._json(200, {"ok": True})
         return self._json(403 if reason == "not_allowed" else 409, {"ok": False, "reason": reason})
@@ -201,7 +225,7 @@ class PanelServer(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def make_server(service, preview, token: str, port: int, static_dir) -> PanelServer:
+def make_server(service, preview, token: str, port: int, static_dir, audit=None) -> PanelServer:
     d = Path(static_dir)
     html = (d / "index.html").read_text(encoding="utf-8").replace(TOKEN_PLACEHOLDER, token)
     static = {}
@@ -211,6 +235,7 @@ def make_server(service, preview, token: str, port: int, static_dir) -> PanelSer
     server.service = service
     server.preview = preview
     server.token = token
+    server.audit = audit or (lambda rec: None)   # sink for the command audit trail (cli wires it)
     server.index_html = html.encode("utf-8")
     server.static = static
     return server

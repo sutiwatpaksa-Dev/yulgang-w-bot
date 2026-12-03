@@ -138,6 +138,58 @@ def post(server, path, body=None, **kw):
     return req(server, "POST", path, body if body is not None else {}, **kw)
 
 
+# ---- audit trail: who asked the panel to do what (added after the unexplained "main started" case) ----
+
+def _audited(srv):
+    srv.audit_log = []
+    srv.audit = srv.audit_log.append
+    return srv.audit_log
+
+
+def test_an_accepted_start_is_audited_with_who_asked(srv):
+    log = _audited(srv)
+    r, _ = post(srv, "/api/instances/2/start", {"mode": "quest", "confirm_main": False},
+                headers={"User-Agent": "Mozilla/5.0 test\x00\x01agent", "Origin": f"http://127.0.0.1:{srv.port}"})
+    assert r.status == 200
+    (rec,) = log
+    assert (rec["outcome"], rec["action"], rec["index"], rec["mode"]) == ("accepted", "start", 2, "quest")
+    assert rec["confirm_main"] is False and rec["peer"].startswith("127.0.0.1")
+    assert rec["origin"] == f"http://127.0.0.1:{srv.port}"
+    assert "\x00" not in rec["ua"] and rec["ua"].startswith("Mozilla/5.0 test")
+
+
+def test_a_start_the_service_refuses_is_audited_as_refused(srv):
+    log = _audited(srv)
+    srv.svc.reply = (False, "low_ram")
+    post(srv, "/api/instances/0/start", {"confirm_main": True})
+    (rec,) = log
+    assert (rec["outcome"], rec["reason"], rec["index"], rec["confirm_main"]) == ("refused", "low_ram", 0, True)
+
+
+def test_a_wrong_token_is_audited_as_rejected_and_nothing_reaches_the_service(srv):
+    log = _audited(srv)
+    r, _ = post(srv, "/api/instances/2/start", {}, token="stale-token-from-an-old-page")
+    assert r.status == 403 and srv.svc.cmds == []
+    (rec,) = log
+    assert (rec["outcome"], rec["reason"], rec["action"], rec["index"]) == ("rejected", "token", "start", 2)
+    assert "stale-token" not in json.dumps(rec)          # the secret itself is never written
+
+
+def test_a_bad_host_or_origin_post_is_audited_as_rejected(srv):
+    log = _audited(srv)
+    post(srv, "/api/stop_all", {}, host="evil.com:80")
+    post(srv, "/api/stop_all", {}, headers={"Origin": "http://evil.com"})
+    assert [(r["outcome"], r["reason"]) for r in log] == [("rejected", "host"), ("rejected", "origin")]
+
+
+def test_a_failing_audit_sink_never_breaks_the_request(srv):
+    def boom(rec):
+        raise RuntimeError("disk full")
+    srv.audit = boom
+    r, _ = post(srv, "/api/instances/2/start", {})
+    assert r.status == 200 and len(srv.svc.cmds) == 1
+
+
 # ---- GET ------------------------------------------------------------------------------------------------
 
 def test_healthz_and_static_and_headers(srv):
