@@ -79,6 +79,9 @@ class FakeDevice:
     # fail every capture numbered above this (the sequential series comes first, then the parallel test)
     fail_after: int | None = None
     prop_timeout: bool = False
+    raw_supported: bool = True   # `exec-out screencap` (no -p): raw RGBA with a 16-byte header
+    raw_ms: float = 0.2
+    raw_header: int = 16
 
 
 class FakeAdb:
@@ -113,6 +116,8 @@ class FakeAdb:
         d = self.devices[serial]
         if d.state != "device":
             return self._res("", 1, f"error: device '{serial}' {d.state}")
+        if rest == ["exec-out", "screencap"]:
+            return self._screencap_raw(d)
         if rest[:2] == ["exec-out", "screencap"]:
             return self._screencap(serial, d)
         assert rest[0] == "shell", rest
@@ -157,6 +162,15 @@ class FakeAdb:
         if cmd[:3] == ["settings", "get", "system"]:
             return self._res(d.screen_off + "\n")
         raise AssertionError(f"unexpected fake command {argv}")
+
+    def _screencap_raw(self, d):
+        import struct
+        self.clock.advance(d.raw_ms)
+        if not d.raw_supported:
+            return self._res(b"", 1, "error: unsupported")
+        w, h = d.screencap_size
+        head = struct.pack("<III", w, h, 1) + (b"\x00\x00\x00\x00" if d.raw_header == 16 else b"")
+        return self._res(head + bytes(w * h * 4))
 
     def _screencap(self, serial, d):
         with self._lock:

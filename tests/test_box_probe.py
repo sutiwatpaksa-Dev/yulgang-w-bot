@@ -41,6 +41,7 @@ ALLOWED = [
     ["adb", "-s", "SER1", "shell", "settings", "get", "global", "stay_on_while_plugged_in"],
     ["adb", "-s", "SER1", "shell", "settings", "get", "system", "screen_off_timeout"],
     ["adb", "-s", "192.168.1.50:5555", "exec-out", "screencap", "-p"],
+    ["adb", "-s", "SER1", "exec-out", "screencap"],             # raw capture (speed comparison)
 ]
 
 FORBIDDEN = [
@@ -64,7 +65,7 @@ FORBIDDEN = [
     ["adb", "-s", "SER1", "shell", "dumpsys", "battery", "set", "level", "5"],
     ["adb", "-s", "SER1", "shell", "settings", "get", "global", "x; reboot"],
     ["adb", "-s", "SER1", "shell", "cmd", "package", "resolve-activity", "--brief", "a b"],
-    ["adb", "-s", "SER1", "exec-out", "screencap"],
+    ["adb", "-s", "SER1", "exec-out", "screencap", "-x"],       # (plain `exec-out screencap` = raw capture is allowed now)
     ["adb", "-s", "SER1", "exec-out", "cat", "/sdcard/x"],
     ["adb", "-s", "SER1", "shell", "screencap", "-p", "/sdcard/x.png"],
     ["adb", "-s", "SER1", "push", "a", "b"],

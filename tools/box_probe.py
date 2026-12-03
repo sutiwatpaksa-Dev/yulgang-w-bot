@@ -27,7 +27,14 @@ from typing import Callable
 SCHEMA = "box-probe/1"
 DEFAULT_PACKAGE = "com.efun.aerxjhw.sea.ld"
 DEFAULT_ACTIVITY = "com.efun.lqs.android.MainActivity"
-PACKAGE_MARKERS = ("efun", "aerxjhw")
+PACKAGE_MARKERS = ("efun", "aerxjhw")     # kept for the report wording; matching uses is_game_package
+_GAME_PACKAGE_RE = re.compile(r"^com\.efun\.|aerxjhw", re.IGNORECASE)
+
+
+def is_game_package(name: str) -> bool:
+    """The game's packages: the `com.efun.` vendor prefix or the game id `aerxjhw`. NOT a loose substring:
+    the first real box run matched the system package `com.test.LTEfunctionality` on "efun"."""
+    return bool(_GAME_PACKAGE_RE.search(name))
 TARGET_SIZE = "1600x900"      # only ever printed in hints for a human; never sent by this tool
 TARGET_DENSITY = "240"
 
@@ -127,7 +134,7 @@ def check_argv(argv) -> None:
         return
     if len(rest) >= 3 and rest[0] == "-s" and _SERIAL_RE.fullmatch(rest[1]):
         body = rest[2:]
-        if body == ["exec-out", "screencap", "-p"]:
+        if body in (["exec-out", "screencap", "-p"], ["exec-out", "screencap"]):   # PNG and raw capture
             return
         if body[0] == "shell" and any(_form_matches(f, body[1:]) for f in _SHELL_FORMS):
             return
@@ -240,9 +247,12 @@ def parse_battery(text: str) -> dict:
 
     temp = num("temperature")
     status = num("status")
+    # tenths of a degree. A phone that cannot read its sensor reports 0 or a large negative number
+    # (seen: -200 on 20 phones at once): that is "unknown", not -20.0 C.
+    temp_ok = temp is not None and 0 < temp < 1000
     return {"level": num("level"),
             "status": _BATTERY_STATUS.get(status, str(status)) if status is not None else None,
-            "temperature_c": round(temp / 10.0, 1) if temp is not None else None,
+            "temperature_c": round(temp / 10.0, 1) if temp_ok else None,
             "usb_powered": flag("USB powered"), "ac_powered": flag("AC powered"),
             "wireless_powered": flag("Wireless powered")}
 
@@ -291,6 +301,35 @@ def capture(adb: Adb, serial: str) -> dict:
     return shot
 
 
+def parse_raw_header(data: bytes):
+    """(width, height, header_size) of a raw `screencap` blob, or None. Android 9 and older write a
+    12-byte header (w, h, format), Android 10+ a 16-byte one (w, h, format, colour space); the pixels
+    are RGBA, 4 bytes each, so the length tells which header it is."""
+    if len(data) < 12:
+        return None
+    w, h = struct.unpack("<II", data[:8])
+    if not (1 <= w <= 10000 and 1 <= h <= 10000):
+        return None
+    for header in (16, 12):
+        if len(data) == header + w * h * 4:
+            return w, h, header
+    return None
+
+
+def capture_raw(adb: Adb, serial: str) -> dict:
+    r = adb.call(["-s", serial, "exec-out", "screencap"], SCREENCAP_TIMEOUT_S)
+    shot = {"ok": False, "bytes": len(r.out), "ms": round(r.ms, 1), "width": None, "height": None,
+            "header": None, "error": r.error}
+    if r.ok:
+        parsed = parse_raw_header(r.out)
+        if parsed is None:
+            shot["error"] = f"not a valid raw capture ({len(r.out)} bytes)"
+        else:
+            shot.update(ok=True, width=parsed[0], height=parsed[1], header=parsed[2])
+    shot["bytes"] = len(r.out)
+    return shot
+
+
 def _series_stats(shots: list) -> dict:
     good = [s for s in shots if s["ok"]]
     ms = [s["ms"] for s in good]
@@ -300,18 +339,20 @@ def _series_stats(shots: list) -> dict:
             "avg_ms": round(sum(ms) / len(ms), 1) if ms else None,
             "max_ms": round(max(ms), 1) if ms else None,
             "bytes_avg": int(sum(s["bytes"] for s in good) / len(good)) if good else None,
-            "width": last["width"] if last else None, "height": last["height"] if last else None}
+            "width": last["width"] if last else None, "height": last["height"] if last else None,
+            "header": last.get("header") if last else None}
 
 
 def _empty_device(serial: str, state: str, probed: bool = False) -> dict:
     return {"serial": serial, "state": state, "probed": probed, "model": None, "brand": None,
             "android": None, "abi": None, "abilist": None, "screen": None, "density": None,
             "packages_matching": [], "has_default_package": False, "activities": {}, "suggested": None,
-            "battery": None, "stay_awake": None, "focus": None, "screencap": None, "parallel": None,
+            "battery": None, "stay_awake": None, "focus": None, "screencap": None, "screencap_raw": None,
+            "parallel": None,
             "errors": [], "verdict": None, "reasons": [], "hints": []}
 
 
-def probe_device(adb: Adb, serial: str, state: str, shots: int) -> dict:
+def probe_device(adb: Adb, serial: str, state: str, shots: int, raw_shots: int = 2) -> dict:
     d = _empty_device(serial, state, probed=True)
     errors = d["errors"]
 
@@ -348,8 +389,7 @@ def probe_device(adb: Adb, serial: str, state: str, shots: int) -> dict:
     pk_text = ask("pm list packages", "pm", "list", "packages")
     if pk_text is not None:
         pkgs = [ln.split(":", 1)[1].strip() for ln in pk_text.splitlines() if ln.startswith("package:")]
-        d["packages_matching"] = sorted(p for p in pkgs if any(m in p.lower() for m in PACKAGE_MARKERS)) \
-            if False else [p for p in pkgs if any(m in p.lower() for m in PACKAGE_MARKERS)]
+        d["packages_matching"] = [p for p in pkgs if is_game_package(p)]
     d["has_default_package"] = DEFAULT_PACKAGE in d["packages_matching"]
     for pkg in d["packages_matching"]:
         t = ask(f"resolve-activity {pkg}", "cmd", "package", "resolve-activity", "--brief", pkg)
@@ -372,6 +412,9 @@ def probe_device(adb: Adb, serial: str, state: str, shots: int) -> dict:
     d["focus"] = parse_focus(win) if win is not None else None
 
     d["screencap"] = _series_stats([capture(adb, serial) for _ in range(max(1, shots))])
+    # raw (uncompressed) capture: information only, never part of the verdict
+    d["screencap_raw"] = (_series_stats([capture_raw(adb, serial) for _ in range(raw_shots)])
+                          if raw_shots > 0 else None)
     return d
 
 
@@ -507,7 +550,7 @@ def redact(value):
 # ---------------------------------------------------------------------------------------------
 def run_probe(adb_exe: str, runner: Runner, timer: Callable[[], float], serials=None, limit=None,
               parallel=None, shots: int = 5, now: Callable[[], datetime] | None = None,
-              log: Callable[[str], None] = lambda s: None) -> dict:
+              log: Callable[[str], None] = lambda s: None, raw_shots: int = 2) -> dict:
     adb = Adb(adb_exe, runner, timer)
     ver = adb.call(["version"])
     version = ver.text().strip().splitlines()[0] if ver.ok and ver.text().strip() else None
@@ -529,7 +572,7 @@ def run_probe(adb_exe: str, runner: Runner, timer: Callable[[], float], serials=
         else:
             ready_seen += 1
             log(f"probing {serial} ({ready_seen})")
-            d = probe_device(adb, serial, state, shots)
+            d = probe_device(adb, serial, state, shots, raw_shots)
         devices.append(d)
     for s in wanted:
         if s not in [x["serial"] for x in devices]:
@@ -562,7 +605,8 @@ def run_probe(adb_exe: str, runner: Runner, timer: Callable[[], float], serials=
     when = (now or (lambda: datetime.now(timezone.utc)))()
     result = {"schema": SCHEMA, "generated_utc": when.isoformat(), "python": sys.version.split()[0],
               "adb": adb_exe, "adb_version": version, "options": {
-                  "serials": wanted, "limit": limit, "parallel": parallel, "shots": shots},
+                  "serials": wanted, "limit": limit, "parallel": parallel, "shots": shots,
+                  "raw_shots": raw_shots},
               "devices": devices, "parallel": par}
     return redact(result)
 
@@ -610,7 +654,8 @@ def render_text(res: dict) -> str:
                 L.append(f"  launcher activity of {p}: {a}")
             b = d["battery"]
             if b:
-                L.append(f"  battery: {b['level']}%  {b['status']}  {b['temperature_c']} C")
+                temp = f"{b['temperature_c']} C" if b["temperature_c"] is not None else "temperature n/a"
+                L.append(f"  battery: {b['level']}%  {b['status']}  {temp}")
             sa = d["stay_awake"]
             L.append(f"  stay-awake (plugged in): {sa['stay_on_while_plugged_in']}  ok: {sa['ok']}  "
                      f"screen-off timeout: {sa['screen_off_timeout_ms']} ms")
@@ -622,6 +667,15 @@ def render_text(res: dict) -> str:
             for sh in c["shots"]:
                 if sh["error"]:
                     L.append(f"    screencap error: {sh['error']}")
+            rc = d.get("screencap_raw")
+            if rc:
+                L.append(f"  screencap raw x{len(rc['shots'])}: ok {rc['ok_count']}  failed {rc['fail_count']}  "
+                         f"avg {_ms(rc['avg_ms'])}  {rc['width']}x{rc['height']}  ~{rc['bytes_avg']} bytes  "
+                         f"header {rc['header']}")
+                if (rc["ok_count"] and c["avg_ms"] is not None and rc["avg_ms"] is not None
+                        and rc["avg_ms"] < 0.7 * c["avg_ms"]):
+                    L.append(f"  info: raw capture is faster ({_ms(rc['avg_ms'])} vs {_ms(c['avg_ms'])} PNG): "
+                             "worth supporting in the bot's driver")
             if d["parallel"]:
                 p = d["parallel"]
                 L.append(f"  parallel: avg {_ms(p['avg_ms'])}  max {_ms(p['max_ms'])}  failures {p['failures']}")
@@ -675,6 +729,8 @@ def parse_args(argv=None):
     ap.add_argument("--limit", type=int, default=None, help="probe at most N ready devices (default all)")
     ap.add_argument("--parallel", type=int, default=None, help="devices captured at once (default min(4, count))")
     ap.add_argument("--shots", type=int, default=5, help="sequential screencaps per device (default 5)")
+    ap.add_argument("--raw-shots", type=int, default=2, dest="raw_shots",
+                    help="raw (uncompressed) screencaps per device to compare speed (default 2, 0 = skip)")
     ap.add_argument("--out", default="runtime/probe", help="output folder (default runtime/probe)")
     ns = ap.parse_args(argv)
     if ns.shots < 1 or (ns.limit is not None and ns.limit < 0) or (ns.parallel is not None and ns.parallel < 0):
@@ -692,7 +748,8 @@ def main(argv=None, runner: Runner | None = None, timer: Callable[[], float] | N
     when = now()
     try:
         res = run_probe(ns.adb, runner, timer, serials=ns.serial, limit=ns.limit, parallel=ns.parallel,
-                        shots=ns.shots, now=lambda: when, log=lambda s: print(s, flush=True))
+                        shots=ns.shots, now=lambda: when, log=lambda s: print(s, flush=True),
+                        raw_shots=ns.raw_shots)
     except AdbNotFound:
         print("ERROR: adb could not be started. Install platform-tools or pass --adb <path to adb>.")
         return 2
