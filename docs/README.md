@@ -20,6 +20,9 @@
 | [control-panel-design.md](control-panel-design.md) | ร่างออกแบบแผงควบคุม (อนุมัติแล้ว → D39) |
 | [box-phone-option.md](box-phone-option.md) | **ทางเลือกใช้ box phone / มือถือจริงแทน emulator** (ข้อเสนอ ยังไม่ทดลอง) |
 | [box-runbook.md](box-runbook.md) | **คู่มือทดลอง box phone ครั้งแรก** (สำหรับคนหน้าเครื่อง box): ตัวตรวจแบบอ่านอย่างเดียว `tools/box_probe.py`, อ่านผล PASS/WARN/FAIL, สร้าง config, แผนขยาย 1→3→10→20→40, เงื่อนไขหยุด |
+| [box-registry.md](box-registry.md) | **ทะเบียน box phone**: ช่อง↔serial↔ตัวละคร, ปัญหา P1–P6, ผลขนาดจอ (ข้อเท็จจริงจากการทดสอบจริง) |
+| [box-roadmap.md](box-roadmap.md) | แผนอนาคต box (Proposed): sleep, ภาษาไทย, สร้างตัวละคร, preflight |
+| [box-run-log-2026-12-03.md](box-run-log-2026-12-03.md) | สรุปผลรันจริง 7 เครื่อง 3 ธ.ค. (สถานะ, สาเหตุหยุด, สถิติ driver) |
 
 ## ความรู้จากเกมจริง
 | เอกสาร | เนื้อหา |
@@ -27,7 +30,7 @@
 | [game-progression.md](game-progression.md) | หน้าจอ เควส ปลดล็อก สคริปต์ที่ตรวจแล้ว (สร้างตัวละคร, ตัวเบา, ตลาด, ฟาร์มเลเวลผ่านหน้า "บอท") |
 
 ## บันทึกการทำงาน
-- [worklog-2026-11-30.md](worklog-2026-11-30.md) · [worklog-2026-12-01.md](worklog-2026-12-01.md)
+- [worklog-2026-11-30.md](worklog-2026-11-30.md) · [worklog-2026-12-01.md](worklog-2026-12-01.md) · [worklog-2026-12-03.md](worklog-2026-12-03.md)
 - งานวันที่ 2 ธ.ค. สรุปอยู่ในหัวข้อ "สถานะล่าสุด 2026-12-02" ของ [handoff.md](handoff.md)
 
 ## กฎของโปรเจกต์
