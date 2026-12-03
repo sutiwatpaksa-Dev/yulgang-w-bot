@@ -32,6 +32,17 @@ instances:
   #   default_mode: quest
 # main_account_opt_in: "yes-instance-0-is-my-main-account"
 
+# A PHYSICAL DEVICE / BOX PHONE instead of an LDPlayer instance (docs/box-phone-option.md): add its
+# adb serial ("R58M..." for USB, "ip:port" for network; see `adb devices`). Its bot_config needs
+# `adb_path` (the adb.exe to use) and may leave out ldplayer_path. The device is never rebooted by the
+# panel/bot, a USB serial is never `adb connect`ed, and "online" comes from `adb devices`.
+# The screen must be 16:9 (e.g. `adb shell wm size 1600x900`); taps follow the real frame size.
+# - index: 10
+#   label: box01
+#   bot_config: config/bot.box.local.yaml
+#   adb_serial: "R58M12ABCDE"
+#   modes: [quest, level]
+
 # Limits (defaults shown)
 # max_parallel: 2                # bots started at the same time
 # stagger_s: 60                  # seconds between two starts (>= 30)

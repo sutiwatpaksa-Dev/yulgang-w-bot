@@ -45,6 +45,10 @@ class BotConfig:
     farm_monster: str | None = None
     adb_path: str = ""  # derived from ldplayer_path when empty
     adb_port: int = 5555
+    # A physical device / box phone: its adb serial ("R58M..." for USB, "ip:port" for network). When
+    # set it replaces 127.0.0.1:<adb_port>; the driver never reboots it through ldconsole and never
+    # `adb connect`s a USB serial.
+    adb_serial: str = ""
     ldplayer_index: int = 0  # instance index for ldconsole
     adb_timeout_s: float = 15.0  # per adb command
     boot_timeout_s: float = 120.0  # wait for emulator after reboot
@@ -131,7 +135,7 @@ class BotConfig:
 
     @property
     def serial(self) -> str:
-        return f"127.0.0.1:{self.adb_port}"
+        return self.adb_serial or f"127.0.0.1:{self.adb_port}"
 
     def point(self, name: str) -> tuple[int, int]:
         """Tap point by name: config override if present, else the built-in default."""
@@ -171,12 +175,14 @@ def load_config(path: str | Path) -> BotConfig:
         if key not in known:
             raise ConfigError(f"unknown key: {key}")
 
-    if "ldplayer_path" not in raw:
-        raise ConfigError("missing required key: ldplayer_path")
-
     values = dict(raw)
-    str_keys = ("ldplayer_path", "mode", "adb_path", "package", "activity", "revive_mode",
-                "on_unknown", "char_name", "faction")
+    if "ldplayer_path" not in raw:
+        # a physical device does not need LDPlayer, but then it must name its own adb
+        if not (raw.get("adb_serial") and raw.get("adb_path")):
+            raise ConfigError("missing required key: ldplayer_path")
+        values["ldplayer_path"] = ""
+    str_keys = ("ldplayer_path", "mode", "adb_path", "adb_serial", "package", "activity",
+                "revive_mode", "on_unknown", "char_name", "faction")
     for key in str_keys:
         if key in values:
             _check_type(key, values[key], str)
@@ -326,6 +332,8 @@ def load_config(path: str | Path) -> BotConfig:
         raise ConfigError("auto_idle_wake_s: must be >= 0 (0 = off)")
     if cfg.ldplayer_index < 0:
         raise ConfigError("ldplayer_index: must be >= 0")
+    if "adb_serial" in raw and (not cfg.adb_serial or any(c.isspace() for c in cfg.adb_serial)):
+        raise ConfigError("adb_serial: must be a non-empty serial without spaces")
     if not 0 < cfg.hp_low_ratio < 1:
         raise ConfigError("hp_low_ratio: must be between 0 and 1 (exclusive)")
 

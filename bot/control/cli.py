@@ -17,7 +17,7 @@ import threading
 from pathlib import Path
 
 from bot.control.config import ControlConfig, load_control_config
-from bot.control.emu import emulator_running
+from bot.control.emu import instance_online
 from bot.control.preview import PreviewCache, default_encode, screencap_argv
 from bot.control.procscan import AdoptedProc, _pid_alive, scan_proc
 from bot.control.service import ControlService
@@ -114,7 +114,7 @@ def _serve(cfg, orchestrator_factory, runner, scan, free_ram, pid_alive, encode)
     service = None
     try:
         def read_emus():
-            return emulator_running(runner, cfg.ldconsole_path)
+            return instance_online(cfg, runner)
 
         service_holder = {}
         orch = None
@@ -133,7 +133,7 @@ def _serve(cfg, orchestrator_factory, runner, scan, free_ram, pid_alive, encode)
         service.sample()  # RAM and emulators are known before anything can start
 
         def capture(i: int) -> bytes:
-            r = runner(screencap_argv(cfg.adb_path, f"127.0.0.1:{5555 + 2 * cfg.check_allowed(i)}"),
+            r = runner(screencap_argv(cfg.adb_path, cfg.serial(i)),
                        CAPTURE_TIMEOUT_S)
             if r.returncode != 0 or not r.stdout:
                 raise RuntimeError("screencap failed")

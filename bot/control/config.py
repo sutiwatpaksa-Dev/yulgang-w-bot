@@ -31,7 +31,7 @@ _TOP_KEYS = {"machine_id", "port", "instances", "main_account_opt_in", "max_para
              "min_free_ram_mb", "start_min_free_ram_mb", "preview_min_interval_s", "backoff_min_s",
              "backoff_max_s", "hung_grace_s", "boot_timeout_s", "stop_grace_s", "halt_rate_per_h",
              "disconnect_storm", "launch_prefix"}
-_SPEC_KEYS = {"index", "label", "bot_config", "modes", "default_mode"}
+_SPEC_KEYS = {"index", "label", "bot_config", "modes", "default_mode", "adb_serial"}
 
 
 def _is_int(v: Any) -> bool:
@@ -58,6 +58,7 @@ class InstanceSpec:
     bot_config: str
     modes: tuple = ("quest", "level", "monster")
     default_mode: str = "quest"
+    adb_serial: str = ""   # a physical device / box phone; empty = an LDPlayer instance
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,7 @@ class ControlConfig:
     hung_grace_s: float = 30.0
     boot_timeout_s: float = 180.0
     stop_grace_s: float = 60.0
+    adb_exe: str = ""   # adb taken from the bot configs (needed when no LDPlayer is configured)
 
     # ---- derived -----------------------------------------------------------------------------
     @property
@@ -99,7 +101,11 @@ class ControlConfig:
 
     @property
     def adb_path(self) -> str:
-        return ld_tool(self.ldplayer_path, "adb.exe")
+        return self.adb_exe or ld_tool(self.ldplayer_path, "adb.exe")
+
+    def serial(self, i: int) -> str:
+        """adb serial of instance i: the device's own, or the LDPlayer instance's local port."""
+        return self.spec(self.check_allowed(i)).adb_serial or f"127.0.0.1:{adb_port(i)}"
 
     def spec(self, i: int) -> InstanceSpec:
         for s in self.specs:
@@ -137,7 +143,10 @@ class ControlConfig:
         raw = _load_raw(_resolve(self.repo_root, spec.bot_config), "bot_config")
         raw["mode"] = mode
         raw["ldplayer_index"] = i
-        raw["adb_port"] = adb_port(i)
+        if spec.adb_serial:
+            raw["adb_serial"] = spec.adb_serial     # a physical device: no local emulator port
+        else:
+            raw["adb_port"] = adb_port(i)
         _validate_bot_merge(raw, "bot_config")
         p = self.paths
         p.logs_dir(i).mkdir(parents=True, exist_ok=True)
@@ -188,11 +197,19 @@ def _parse_spec(n: int, item: Any, root: Path, opt_in: bool) -> tuple:
         default = raw.get("mode") if raw.get("mode") in modes else modes[0]
     if not isinstance(default, str) or default not in modes:
         raise _err(f"{where}.default_mode: must be one of its modes")
+    serial = item.get("adb_serial", "")
+    if "adb_serial" in item and (not isinstance(serial, str) or not serial
+                                 or any(c.isspace() for c in serial) or len(serial) > 64):
+        raise _err(f"{where}.adb_serial: a non-empty serial without spaces (USB serial or ip:port)")
     raw["mode"] = default
     raw["ldplayer_index"] = idx
-    raw["adb_port"] = adb_port(idx)
+    if serial:
+        raw["adb_serial"] = serial
+        raw.pop("adb_port", None)
+    else:
+        raw["adb_port"] = adb_port(idx)
     bcfg = _validate_bot_merge(raw, f"{where}.bot_config")
-    return InstanceSpec(idx, label, src, modes, default), bcfg
+    return InstanceSpec(idx, label, src, modes, default, serial), bcfg
 
 
 def load_control_config(path: str | Path, repo_root: str | Path | None = None) -> ControlConfig:
@@ -227,7 +244,7 @@ def load_control_config(path: str | Path, repo_root: str | Path | None = None) -
         raise _err("instances: required, a non-empty list of instances the panel may run")
     if len(items) > MAX_INSTANCES:
         raise _err(f"instances: at most {MAX_INSTANCES} entries")
-    specs, intervals, ldp = [], {}, None
+    specs, intervals, ldp, adb_exe = [], {}, None, ""
     for n, item in enumerate(items):
         if isinstance(item, dict) and item.get("index") == MAIN_INDEX and not opt_in:
             raise _err("instances: index 0 is the main account; it needs main_account_opt_in "
@@ -236,6 +253,10 @@ def load_control_config(path: str | Path, repo_root: str | Path | None = None) -
         specs.append(spec)
         intervals[spec.index] = bcfg.notify_status_interval_s
         ldp = ldp or bcfg.ldplayer_path
+        adb_exe = adb_exe or bcfg.adb_path
+    serials = [s.adb_serial for s in specs if s.adb_serial]
+    if len(set(serials)) != len(serials):
+        raise _err("instances: duplicate adb_serial")
     idxs = [s.index for s in specs]
     if len(set(idxs)) != len(idxs):
         raise _err("instances: duplicate index")
@@ -297,4 +318,4 @@ def load_control_config(path: str | Path, repo_root: str | Path | None = None) -
         intervals=intervals, halt_rate_per_h=halt, disconnect_storm_n=storm["n"],
         disconnect_storm_window_s=float(storm["window_s"]), launch_prefix=tuple(prefix),
         backoff_min_s=float(bmin), backoff_max_s=float(bmax), hung_grace_s=float(hung),
-        boot_timeout_s=float(boot), stop_grace_s=float(stopg))
+        boot_timeout_s=float(boot), stop_grace_s=float(stopg), adb_exe=adb_exe)

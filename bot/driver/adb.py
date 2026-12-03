@@ -22,6 +22,7 @@ import cv2
 import numpy as np
 
 from bot.config import BotConfig, ld_tool
+from bot.vision.frames import REFERENCE
 
 BOOT_SETTLE_S = 8.0  # let the old instance shut down before polling for the new one
 BOOT_POLL_S = 3.0
@@ -72,7 +73,9 @@ class AdbDriver:
         self._cfg = cfg
         self._run = runner
         self._sleep = sleep
-        self._ldconsole = ld_tool(cfg.ldplayer_path, "ldconsole.exe")
+        self._physical = bool(cfg.adb_serial)  # a real device / box phone, not an LDPlayer instance
+        self._ldconsole = "" if self._physical else ld_tool(cfg.ldplayer_path, "ldconsole.exe")
+        self._frame_size: tuple[int, int] | None = None  # (w, h) of the last screencap
 
     # ---- public API ---------------------------------------------------------
 
@@ -82,14 +85,29 @@ class AdbDriver:
             data = self._adb("exec-out", "screencap", "-p")
             img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
             if img is not None:
+                self._frame_size = (img.shape[1], img.shape[0])
                 return img
         raise DriverError("screencap returned an invalid image twice")
 
+    def _to_device(self, x: float, y: float) -> tuple[int, int]:
+        """Reference (1600x900) coordinates -> the device's own coordinates.
+
+        The frame the bot just looked at has the device's logical size, and `input tap` uses the
+        same space, so scaling by that size is exact for a 16:9 screen of any size (other aspect
+        ratios are not supported). Before the first screencap, or on a reference-sized frame,
+        nothing changes: LDPlayer behaviour is untouched."""
+        size = self._frame_size
+        if size is None or size == REFERENCE:
+            return int(x), int(y)
+        return round(x * size[0] / REFERENCE[0]), round(y * size[1] / REFERENCE[1])
+
     def tap(self, x: int, y: int) -> None:
-        self._adb("shell", "input", "tap", str(int(x)), str(int(y)))
+        dx, dy = self._to_device(x, y)
+        self._adb("shell", "input", "tap", str(dx), str(dy))
 
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300) -> None:
-        self._adb("shell", "input", "swipe", *(str(int(v)) for v in (x1, y1, x2, y2, duration_ms)))
+        a, b = self._to_device(x1, y1), self._to_device(x2, y2)
+        self._adb("shell", "input", "swipe", *(str(int(v)) for v in (*a, *b, duration_ms)))
 
     def key_event(self, keycode: int) -> None:
         """Send an Android key event (e.g. 4 = Back)."""
@@ -116,6 +134,9 @@ class AdbDriver:
 
     def reboot_emulator(self) -> None:
         """Last-resort recovery: reboot the LDPlayer instance and wait until adb answers."""
+        if self._physical:
+            raise DriverError("physical device: no automatic reboot (check the cable, the phone "
+                              "and the USB hub, then restart the bot)")
         argv = [self._ldconsole, "reboot", "--index", str(self._cfg.ldplayer_index)]
         r = self._run(argv, self._cfg.adb_timeout_s)
         if r.returncode != 0:
@@ -141,8 +162,10 @@ class AdbDriver:
 
     def _restart_server(self) -> None:
         t = self._cfg.adb_timeout_s
-        for argv in ([self._cfg.adb_path, "kill-server"],
-                     [self._cfg.adb_path, "connect", self._cfg.serial]):
+        steps = [[self._cfg.adb_path, "kill-server"]]
+        if ":" in self._cfg.serial:  # `adb connect` is for ip:port serials, never for USB ones
+            steps.append([self._cfg.adb_path, "connect", self._cfg.serial])
+        for argv in steps:
             try:
                 self._run(argv, t)
             except CommandTimeout:
