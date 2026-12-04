@@ -29,7 +29,7 @@ CONFIG_SUMMARY_KEYS = (
     "mode", "farm_monster", "revive_mode", "poll_interval_s", "stall_seconds", "death_window_s",
     "max_deaths_in_window", "hp_low_ratio", "on_unknown", "unknown_halt_s", "unknown_back_s",
     "unknown_restart_s", "recovery_give_up_s", "dungeon_max_s", "adb_timeout_s",
-    "notify_stall_s", "notify_no_progress_s", "heartbeat_interval_s")
+    "notify_stall_s", "notify_no_progress_s", "notify_state_stuck_s", "heartbeat_interval_s")
 
 
 def describe_action(a) -> str:

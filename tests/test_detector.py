@@ -33,8 +33,16 @@ def detect(present, app=PKG, frame=None, guide=None):
 @pytest.mark.parametrize("present,expected", [
     ({"revive_title"}, State.DEAD),
     ({"announcement_title"}, State.ANNOUNCEMENT),
+    ({"announcement_title_en"}, State.ANNOUNCEMENT),
+    ({"announcement_title_en", "login_icons"}, State.ANNOUNCEMENT),  # English notice over login
     ({"login_icons"}, State.LOGIN_ENTER),
     ({"char_select_header"}, State.CHAR_SELECT),
+    ({"char_select_header_en"}, State.CHAR_SELECT),
+    ({"char_create_header_en"}, State.CHAR_CREATE),
+    ({"char_customize_header_en"}, State.CHAR_CUSTOMIZE),
+    ({"char_name_title_en"}, State.CHAR_NAME),
+    ({"char_name_title_en", "char_customize_header_en"}, State.CHAR_NAME),  # dialog over the page
+    ({"char_select_header_en", "menu_back_arrow"}, State.CHAR_SELECT),
     ({"quick_use_title"}, State.POPUP_QUICKUSE),
     ({"map_globe"}, State.MAP_OPEN),
     ({"cutscene_skip"}, State.CUTSCENE),
@@ -157,6 +165,9 @@ EXPECTED_STATE = {
     "mk5": State.GUIDE_HINT, "jigsaw1": State.JIGSAW, "tap1": State.TAP_TO_CONTINUE, "menu1": State.EQUIP_OFFER,
     "quicklevel1": State.EVENT_POPUP, "dungeon_page1": State.DUNGEON_PAGE,
     "dungeon_result1": State.DUNGEON_RESULT, "indungeon1": State.IN_DUNGEON,
+    "en_notice1": State.ANNOUNCEMENT, "en_charselect1": State.CHAR_SELECT,
+    "en_charselect_cap1": State.CHAR_SELECT, "en_charcreate1": State.CHAR_CREATE,
+    "en_customize1": State.CHAR_CUSTOMIZE, "en_namedlg1": State.CHAR_NAME,
     "indungeon2": State.IN_DUNGEON, "indungeon3": State.IN_DUNGEON, "indungeon4": State.IN_DUNGEON,
 }
 
@@ -227,3 +238,202 @@ def test_ordinary_frames_never_read_as_dungeon_states(name):
     frame = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
     state = Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG).detect(frame, PKG).state
     assert state not in (State.IN_DUNGEON, State.DUNGEON_PAGE, State.DUNGEON_RESULT)
+
+
+@pytest.mark.parametrize("name", ["s3", "s4", "s5", "s6", "r6", "d1", "market_buy1"])
+def test_quickuse_popup_exposes_its_use_button(name):
+    import os
+    import cv2
+    path = f"tests/frames/{name}.png"
+    if not os.path.exists(path):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    img = cv2.imread(path)
+    snap = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld").detect(
+        img, "com.efun.aerxjhw.sea.ld")
+    assert snap.state.name == "POPUP_QUICKUSE"
+    m = snap.matches["quickuse_use_button"]
+    assert abs(m.x - 1235) <= 3 and abs(m.y - 656) <= 3
+
+
+def test_use_button_is_not_looked_up_outside_the_quickuse_popup():
+    import os
+    import cv2
+    if not os.path.exists("tests/frames/disconnected1.png"):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    snap = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld").detect(
+        cv2.imread("tests/frames/disconnected1.png"), "com.efun.aerxjhw.sea.ld")
+    assert "quickuse_use_button" not in snap.matches
+
+
+def test_black_screen_with_one_line_of_text_is_waited_out_not_unknown():
+    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+    frame[380:400, 360:1240] = 255  # a caption line
+    assert detect(set(), frame=frame).state is State.LOADING
+
+
+def test_real_black_caption_frame_is_loading():
+    import os
+    import cv2
+    path = "tests/frames/th_black_caption1.png"
+    if not os.path.exists(path):
+        pytest.skip("real frame missing")
+    assert detect(set(), frame=cv2.imread(path)).state is State.LOADING
+
+
+@pytest.mark.parametrize("name", ["th_faction1", "mk1"])
+def test_faction_screen_exposes_the_fate_button(name):
+    import os
+    import cv2
+    path = f"tests/frames/{name}.png"
+    if not os.path.exists(path):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    snap = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld").detect(
+        cv2.imread(path), "com.efun.aerxjhw.sea.ld")
+    assert snap.state.name == "CHOICE_REQUIRED"
+    m = snap.matches["faction_fate_button"]
+    assert abs(m.x - 800) <= 10 and abs(m.y - 740) <= 10
+
+
+def test_use_more_dialog_outranks_the_quick_use_popup_and_the_mount_screen():
+    assert detect({"use_more_title", "quick_use_title", "mount_choice_button"}).state is State.USE_MORE
+
+
+def test_real_use_more_frame_is_use_more_with_its_confirm_button():
+    import os
+    import cv2
+    path = "tests/frames/th_usemore_dialog1.png"
+    if not os.path.exists(path):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    snap = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld").detect(
+        cv2.imread(path), "com.efun.aerxjhw.sea.ld")
+    assert snap.state.name == "USE_MORE"
+    m = snap.matches["faction_confirm_button"]
+    assert abs(m.x - 946) <= 6 and abs(m.y - 619) <= 6
+
+
+def test_real_mount_frame_exposes_the_rooster_label():
+    import os
+    import cv2
+    path = "tests/frames/th_usemore_mount1.png"
+    if not os.path.exists(path):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    snap = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld").detect(
+        cv2.imread(path), "com.efun.aerxjhw.sea.ld")
+    assert snap.state.name == "MOUNT_CHOICE" and "mount_animal_rooster" in snap.matches
+
+
+def test_reputation_title_outranks_the_generic_menu_screen():
+    assert detect({"reputation_title", "menu_back_arrow"}).state is State.REPUTATION_PAGE
+
+
+def test_real_reputation_frame_exposes_its_three_buttons():
+    import os
+    import cv2
+    path = "tests/frames/th_reputation1.png"
+    if not os.path.exists(path):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    snap = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld").detect(
+        cv2.imread(path), "com.efun.aerxjhw.sea.ld")
+    assert snap.state.name == "REPUTATION_PAGE"
+    ready, claim, promote = (snap.matches[k] for k in
+                             ("rep_ready_button", "rep_claim_button", "rep_promote_button"))
+    assert abs(ready.x - 1484) <= 6 and abs(ready.y - 362) <= 6
+    assert abs(claim.x - 801) <= 6 and abs(claim.y - 804) <= 6
+    assert abs(promote.x - 1311) <= 6 and abs(promote.y - 811) <= 6
+
+
+def test_rank_up_done_hint_is_tap_to_continue():
+    assert detect({"tap_close_blank_text"}).state is State.TAP_TO_CONTINUE
+
+
+def test_real_rank_up_done_frame_is_tap_to_continue_with_its_hint():
+    import os
+    import cv2
+    path = "tests/frames/th_rankup_done1.png"
+    if not os.path.exists(path):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    snap = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld").detect(
+        cv2.imread(path), "com.efun.aerxjhw.sea.ld")
+    assert snap.state.name == "TAP_TO_CONTINUE"
+    m = snap.matches["tap_close_blank_text"]
+    assert abs(m.x - 800) <= 8 and abs(m.y - 847) <= 8
+
+
+def test_real_quest_panel_frame_exposes_the_green_check():
+    import os
+    import cv2
+    path = "tests/frames/th_quest_checks1.png"
+    if not os.path.exists(path):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    snap = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld").detect(
+        cv2.imread(path), "com.efun.aerxjhw.sea.ld")
+    assert snap.state.name == "FARMING" and snap.matches["quest_done_check"].y == 325
+
+
+def test_real_qi_and_strong_frames():
+    import os
+    import cv2
+    if not os.path.exists("tests/frames/th_qi_page2.png"):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    d = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld")
+    pkg = "com.efun.aerxjhw.sea.ld"
+    q = d.detect(cv2.imread("tests/frames/th_qi_page2.png"), pkg)
+    assert q.state.name == "QI_PAGE" and "qi_upgrade_dot" in q.matches and "qi_slot_0" in q.matches
+    assert d.detect(cv2.imread("tests/frames/th_strong_popup1.png"), pkg).state.name == "STRONG_POPUP"
+    f = d.detect(cv2.imread("tests/frames/th_strong_btn1.png"), pkg)
+    assert f.state.name == "FARMING" and "strong_dot" in f.matches
+
+
+def test_real_bounty_frames():
+    import os
+    import cv2
+    if not os.path.exists("tests/frames/th_bounty_board1.png"):
+        pytest.skip("real frame missing")
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    d = Detector(TemplateLibrary("assets/templates"), "com.efun.aerxjhw.sea.ld")
+    pkg = "com.efun.aerxjhw.sea.ld"
+    b = d.detect(cv2.imread("tests/frames/th_bounty_board1.png"), pkg)
+    assert b.state.name == "BOUNTY_PAGE" and "bounty_accept_button" in b.matches
+    a = d.detect(cv2.imread("tests/frames/th_bounty_accepted1.png"), pkg)
+    assert a.state.name == "BOUNTY_PAGE" and a.matches["bounty_go_button"].x > 1200
+    g = d.detect(cv2.imread("tests/frames/th_bounty_leave_dialog1.png"), pkg)
+    assert g.state.name == "BOUNTY_DIALOG" and "bounty_cancel_button" in g.matches
+
+
+def test_real_loading_splash_with_rotating_art_is_loading():
+    """The splash art rotates (dragon, temple...): its bar cap is the cue, not the picture."""
+    p = ROOT / "tests" / "frames" / "th_loading_splash1.png"
+    if not p.exists():
+        pytest.skip("frame missing")
+    frame = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
+    snap = Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG).detect(frame, PKG)
+    assert snap.state is State.LOADING
+
+
+def test_real_quest_panel_reports_the_exp_dungeon_category_row():
+    p = ROOT / "tests" / "frames" / "th_quest_checks1.png"
+    if not p.exists():
+        pytest.skip("frame missing")
+    frame = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
+    snap = Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG).detect(frame, PKG)
+    assert snap.state is State.FARMING
+    assert 380 <= snap.matches["qcat_exp_dungeon"].y <= 392

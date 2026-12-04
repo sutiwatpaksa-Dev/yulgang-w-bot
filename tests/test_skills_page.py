@@ -124,3 +124,35 @@ def test_real_skills_page_has_exactly_the_three_dots():
     for ex, ey in [(179, 102), (475, 181), (599, 256)]:
         assert any(abs(x - ex) <= 3 and abs(y - ey) <= 3 for x, y in dots), (ex, ey, dots)
     assert set(classify_skill_dots(find_red_dots(img))) == {"red_dot_tab", "red_dot_slot"}
+
+
+# ---- both tabs carry a dot: the quest wants the support tab (user, 2026-12-04) ------------------
+
+LEFT_TAB_DOT = Match(341, 181, 0.78, 21, 21)
+
+
+def test_classify_keeps_a_second_tab_dot_when_both_tabs_have_one():
+    out = classify_skill_dots([LEFT_TAB_DOT, TAB_DOT, SLOT_DOT])
+    assert out == {"red_dot_tab": LEFT_TAB_DOT, "red_dot_tab_2": TAB_DOT, "red_dot_slot": SLOT_DOT}
+
+
+def test_support_tab_is_pressed_first_and_the_selected_tab_is_left_alone():
+    p, _, _ = make()
+    both = dict(red_dot_tab=LEFT_TAB_DOT, red_dot_tab_2=TAB_DOT, red_dot_slot=SLOT_DOT,
+                skill_train_button=TRAIN)
+    pressed = [taps(p.decide(page(**both)))[0] for _ in range(6)]
+    # support tab (dot - 60, +21) twice, then the slot twice, then train twice; never the left tab
+    assert pressed[:2] == [(415, 202)] * 2
+    assert pressed[2:4] == [(SLOT_DOT.x - 44, SLOT_DOT.y + 44)] * 2
+    assert pressed[4:] == [(TRAIN.x, TRAIN.y)] * 2
+    assert not any(isinstance(x, Tap) and (x.x, x.y) == (281, 202) for x in p.decide(page(**both)))
+
+
+@have_frames
+def test_real_skills_page_with_both_tab_dots():
+    path = FRAMES / "th_skills_both_dots1.png"
+    if not path.exists():
+        pytest.skip("real frame missing")
+    img = cv2.imdecode(np.fromfile(str(path), np.uint8), 1)
+    out = classify_skill_dots(find_red_dots(img))
+    assert abs(out["red_dot_tab"].x - 341) <= 3 and abs(out["red_dot_tab_2"].x - 475) <= 3

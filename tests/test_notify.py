@@ -292,7 +292,7 @@ def test_exp_in_the_dungeon_is_not_a_stall():
 
 def test_no_progress_after_the_threshold_once_then_rearms():
     clock = Clock()
-    d = EventDeriver(cfg_(notify_no_progress_s=1800), clock)
+    d = EventDeriver(cfg_(notify_no_progress_s=1800, notify_state_stuck_s=0), clock)
     seq = [(0, State.UNKNOWN), (900, State.EVENT_POPUP), (1799, State.UNKNOWN),
            (1800, State.UNKNOWN), (2500, State.LOADING), (3000, State.FARMING),
            (4000, State.UNKNOWN), (4700, State.UNKNOWN)]
@@ -328,7 +328,7 @@ def test_no_no_progress_inside_an_offline_episode():
 
 def test_no_progress_is_off_when_zero():
     clock = Clock()
-    d = EventDeriver(cfg_(notify_no_progress_s=0), clock)
+    d = EventDeriver(cfg_(notify_no_progress_s=0, notify_state_stuck_s=0), clock)
     for t in (0, 10 ** 6):
         clock.t = t
         assert d.observe(res(State.UNKNOWN)) == []
@@ -571,7 +571,7 @@ def test_status_fields_and_values(tmp_path):
     st.write()
     s = read_status(tmp_path)
     assert set(s) == {"updated_at", "state", "online", "last_alert", "counters", "exp_per_min",
-                      "run_s", "exit"}
+                      "level", "run_s", "exit", "tasks"}
     assert s["state"] == "FARMING" and s["online"] is True
     assert s["exp_per_min"] == 321 and s["run_s"] == 125 and s["exit"] is None
     assert s["counters"] == {"stalled": 2} and s["last_alert"] is None
@@ -897,3 +897,115 @@ def test_default_channels_write_status_and_alerts_and_call_only_the_fake_run(
     for args, kwargs in fake_run.calls:
         assert isinstance(args, list) and kwargs.get("shell", False) is False
     assert "death loop" not in " ".join(" ".join(a) for a, _ in fake_run.calls)
+
+
+# ---- deriver: stuck on one screen (P1, box registry 2026-12-03) --------------------------------
+
+STUCK_STATES = [State.MOUNT_CHOICE, State.POPUP_QUICKUSE, State.UNKNOWN, State.LOADING]
+
+
+def test_state_stuck_default_and_validation(tmp_path):
+    assert cfg_().notify_state_stuck_s == 180
+    assert load_config(write_cfg(tmp_path, "notify_state_stuck_s: 0\n")).notify_state_stuck_s == 0
+    assert load_config(write_cfg(tmp_path, "notify_state_stuck_s: 60\n")).notify_state_stuck_s == 60
+    for bad in ("59", "-1", "'x'"):
+        with pytest.raises(ConfigError, match="notify_state_stuck_s"):
+            load_config(write_cfg(tmp_path, f"notify_state_stuck_s: {bad}\n"))
+
+
+def test_state_stuck_is_a_known_kind_with_fixed_text():
+    assert "state_stuck" in notify.KINDS
+    text = notify.public_text(Event("state_stuck", n=188, state="POPUP_QUICKUSE"))
+    assert text == "Stuck on the same screen (seconds below) state=POPUP_QUICKUSE n=188"
+
+
+def test_example_config_and_toast_script_know_state_stuck():
+    assert "# notify_state_stuck_s:" in (ROOT / "config" / "bot.example.yaml").read_text(
+        encoding="utf-8")
+    assert "state_stuck" in (ROOT / "scripts" / "notify_toast.ps1").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("state", STUCK_STATES)
+def test_state_stuck_fires_once_after_the_threshold(state):
+    clock = Clock()
+    d = EventDeriver(cfg_(notify_state_stuck_s=180), clock)
+    got = []
+    for t in (0, 60, 179, 180, 400, 900):
+        clock.t = t
+        got.append([(e.kind, e.n, e.state) for e in d.observe(res(state))
+                    if e.kind == "state_stuck"])
+    assert got == [[], [], [], [("state_stuck", 180, state.name)], [], []]
+
+
+def test_state_stuck_resets_when_the_state_changes_and_rearms():
+    clock = Clock()
+    d = EventDeriver(cfg_(notify_state_stuck_s=180), clock)
+    seq = [(0, State.POPUP_QUICKUSE), (170, State.POPUP_QUICKUSE), (175, State.FARMING),
+           (200, State.POPUP_QUICKUSE), (370, State.POPUP_QUICKUSE), (381, State.POPUP_QUICKUSE),
+           (400, State.MOUNT_CHOICE), (500, State.MOUNT_CHOICE), (581, State.MOUNT_CHOICE)]
+    got = []
+    for t, st in seq:
+        clock.t = t
+        got.append("state_stuck" in kinds(d.observe(res(st))))
+    # 170 s then a change: nothing; second dwell starts at 200 and fires at 381; a new state
+    # (MOUNT_CHOICE from 400) has its own dwell and fires at 581
+    assert got == [False, False, False, False, False, True, False, False, True]
+
+
+@pytest.mark.parametrize("state", [State.FARMING, State.AUTO_MODE, State.IN_DUNGEON,
+                                   State.IN_BOSS_FIGHT])
+def test_progress_states_never_trigger_state_stuck(state):
+    clock = Clock()
+    d = EventDeriver(cfg_(notify_state_stuck_s=60), clock)
+    for t in (0, 100, 10 ** 5):
+        clock.t = t
+        assert "state_stuck" not in kinds(d.observe(res(state)))
+
+
+def test_no_state_stuck_inside_an_offline_episode():
+    clock = Clock()
+    d = EventDeriver(cfg_(notify_state_stuck_s=60), clock)
+    for t, st in ((0, State.DISCONNECTED), (100, State.DISCONNECTED), (5000, State.DISCONNECTED),
+                  (5100, State.LOGIN_ENTER), (6000, State.LOGIN_ENTER)):
+        clock.t = t
+        assert "state_stuck" not in kinds(d.observe(res(st))), t
+
+
+def test_state_stuck_is_off_when_zero():
+    clock = Clock()
+    d = EventDeriver(cfg_(notify_state_stuck_s=0), clock)
+    for t in (0, 10 ** 6):
+        clock.t = t
+        assert "state_stuck" not in kinds(d.observe(res(State.POPUP_QUICKUSE)))
+
+
+def test_state_stuck_is_not_sent_through_the_notifier_cooldown_between_states():
+    clock = Clock()
+    ch = FakeChannel(threaded=False)
+    n = Notifier([ch], cfg_(notify_cooldown_s=900), clock)
+    n.emit(Event("state_stuck", n=180, state="MOUNT_CHOICE"))
+    n.emit(Event("state_stuck", n=180, state="POPUP_QUICKUSE"))  # same kind: rate limited
+    assert ch.kinds() == ["state_stuck"]
+
+
+def test_status_keeps_the_last_confident_level(tmp_path):
+    from bot.states.types import Snapshot
+    from types import SimpleNamespace
+    st, clock = make_status(tmp_path)
+    st.observe(SimpleNamespace(snapshot=Snapshot(State.FARMING, level=14)), online=True)
+    st.observe(SimpleNamespace(snapshot=Snapshot(State.FARMING)), online=True)  # badge hidden
+    st.write()
+    assert read_status(tmp_path)["level"] == 14
+
+
+def test_status_counts_taps_per_task(tmp_path):
+    from bot.states.types import Snapshot, Tap
+    from types import SimpleNamespace
+    st, clock = make_status(tmp_path)
+    r = SimpleNamespace(snapshot=Snapshot(State.QI_PAGE),
+                        actions=[Tap(1, 2, label="qi_upgrade"), Tap(1, 2, label="mount_choice")])
+    st.observe(r, online=True)
+    st.observe(r, online=True)
+    st.write()
+    t = read_status(tmp_path)["tasks"]
+    assert t["qi_upgrade"]["taps"] == 2 and set(t) == {"qi_upgrade"}

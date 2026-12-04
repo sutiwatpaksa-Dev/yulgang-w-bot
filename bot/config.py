@@ -16,6 +16,12 @@ import yaml
 from bot.ui_points import DEFAULT_POINTS
 
 MODES = ("monster", "level", "quest")
+# D52: optional sub-tasks that can be switched per instance (everything else is mandatory)
+TASKS = ("side_quests", "reputation", "qi_upgrade", "skills", "bot_page", "boss_challenge", "exp_dungeon",
+         "socket_gem", "enhance", "level_farm")
+# defaults when `tasks` does not name one: quest mode does all of them, the farm modes none
+# (bot_page also runs in level mode)
+# (boss_challenge keeps its old behaviour: the prompt is accepted in quest mode only)
 REVIVE_MODES = ("revive_spawn", "revive_in_place", "revive_in_place_free")
 # D37: new-account profile (consumed by future account-creation states; the fleet writes these)
 CHAR_CLASSES = ("sword", "ninja", "spear", "harp", "saber", "healer", "archer")
@@ -32,6 +38,11 @@ def ld_tool(ldplayer_path: str, exe: str) -> str:
     if ldplayer_path.startswith("/"):
         return posixpath.join(ldplayer_path, exe)
     return ntpath.join(ldplayer_path, exe)
+
+
+def default_tasks(mode: str) -> dict:
+    """The effective task switches of `mode` when `tasks` names nothing (for the panel)."""
+    return {t: BotConfig(ldplayer_path="", mode=mode).task_on(t) for t in TASKS}
 
 
 class ConfigError(ValueError):
@@ -62,6 +73,7 @@ class BotConfig:
     hp_low_ratio: float = 0.3
     reference_resolution: tuple[int, int] = (1600, 900)
     on_unknown: str = "halt"  # "halt" = stop for a human to look (dev); "recover" = Back/restart
+    cutscene_unknown_halt_s: float = 60.0  # unknown screen right after a cutscene (UI-less cinematic) may last this long
     unknown_halt_s: float = 8.0  # unknown screen this long -> halt (skips screen-change flicker)
     unknown_back_s: float = 20.0  # unknown screen this long -> press Back
     unknown_restart_s: float = 90.0  # ... this long -> restart the game
@@ -77,7 +89,7 @@ class BotConfig:
     restart_backoff_max_s: float = 900.0  # ... capped here
     recovery_give_up_s: float = 10800.0  # failing this long without a healthy screen -> halt
     dungeon_max_s: float = 480.0  # a dungeon run (300 s timer + result) lasting longer -> halt
-    event_go_max: int = 3  # "Go" taps on the activity popup within event_go_window_s before halting
+    event_go_max: int = 10  # "Go" taps on the activity popup within event_go_window_s before halting
     event_go_window_s: float = 900.0
     dungeon_challenge_max_taps: int = 2  # "ท้าทาย" taps without entering = dungeon used up
     auto_idle_wake_s: float = 0.0  # 0 = off; else wake a continuous mode stuck at EXP 0 this long
@@ -115,6 +127,32 @@ class BotConfig:
     reward_window_s: float = 60.0
     offline_no_button_s: float = 15.0  # offline window: no claim button / no close-X matched this long
     offline_max_taps: int = 3  # taps (claim + close) within 120 s on the offline window before halting
+    char_create_auto: bool = True  # accept the game's own class/gender/name and press through creation
+    char_create_max_taps: int = 3  # taps on one creation page before capture + halt (loop guard)
+    char_create_no_button_s: float = 20.0  # a creation page without its button this long -> capture + halt
+    faction_fate: bool = True  # faction screen: press "เป็นไปตามชะตากรรม" (game picks) instead of halting
+    faction_fate_max: int = 3  # fate-button taps in a row before capture + halt
+    reputation_taps_per_visit: int = 2  # presses of one reputation-page button per visit
+    reputation_total_max: int = 12  # reputation-page presses over the run before capture + halt
+    strong_interval_s: float = 45.0  # "แข็งแกร่ง" button (with a red dot) is pressed at most this often
+    strong_total_max: int = 40  # presses of the "แข็งแกร่ง" button over the run (then ignored)
+    strong_popup_max: int = 3  # taps of the popup's upgrade row in a row before closing it with Back
+    qi_visit_max: int = 60  # upgrade presses in one visit of the "ปราณ" page before capture + Back
+    qi_total_max: int = 400  # upgrade presses over the whole run
+    gem_max_slot: int = 2  # D56: gem slots to fill per item (1-4; slot 3 succeeds only ~20%)
+    gem_visit_max: int = 60  # presses in one visit of the gem page before capture + Back
+    gem_pick_max: int = 3  # taps on the gem list per visit with no progress (no gems left)
+    enhance_step: int = 5  # D56: tier size: all items to +5, then +10 ...
+    enhance_press_max: int = 12  # presses of "ตีบวก" per item per visit
+    enhance_visit_max: int = 120  # presses in one visit of the enhance page before capture + Back
+    rep_farm_cooldown_s: float = 300.0  # D57: hunting time after "ไป" of the level-farming condition (no quest taps meanwhile)
+    event_rows_max: int = 9  # presses of the level-up popup's other rows once the EXP dungeon is used up
+    quest_check_max: int = 6  # consecutive taps on green-check quest rows before falling back to the top row
+    use_more_max: int = 3  # "ยืนยัน" taps in a row on the use-more dialog before capture + halt
+    mount_choice_max: int = 4  # animal + choose cycles on the mount screen before capture + halt
+    quickuse_use: bool = True  # quick-use popup: press its matched "ใช้" button (else just close it)
+    quickuse_use_max: int = 3  # "ใช้" taps in a row before closing the popup instead
+    login_max_taps: int = 10  # consecutive enter-game taps on LOGIN_ENTER before capture + halt (loop guard)
     # D31: local notifications (status file + alerts.log are always on)
     notify_toast: bool = True  # Windows desktop toast
     notify_sound: bool = True
@@ -123,6 +161,7 @@ class BotConfig:
     notify_cooldown_s: float = 900.0  # at most one alert per kind per this long (halt/exit/back_online exempt)
     notify_stall_s: float = 600.0  # EXP/min 0 this long in FARMING/AUTO_MODE -> alert; 0 = off
     notify_no_progress_s: float = 1800.0  # none of farming/dungeon/boss this long -> alert; 0 = off
+    notify_state_stuck_s: float = 180.0  # the same non-farming screen this long -> alert; 0 = off
     notify_status_interval_s: float = 10.0  # logs/status.json refresh
     notify_timeout_s: float = 10.0  # per toast/sound subprocess (1..60)
     notify_exit_flush_s: float = 15.0  # at exit wait this long for queued toasts to go out
@@ -134,11 +173,20 @@ class BotConfig:
     char_gender: str | None = None
     char_name: str = "random"
     faction: str = "none"
+    tasks: dict = field(default_factory=dict)  # D52: task name -> bool overrides (see TASKS)
     points: dict = field(default_factory=dict)  # overrides for ui_points.DEFAULT_POINTS
 
     @property
     def serial(self) -> str:
         return self.adb_serial or f"127.0.0.1:{self.adb_port}"
+
+    def task_on(self, name: str) -> bool:
+        """Is optional task `name` enabled? Explicit `tasks` entry, else on in quest mode only."""
+        if name in self.tasks:
+            return bool(self.tasks[name])
+        if name == "bot_page":
+            return self.mode in ("level", "quest")
+        return self.mode == "quest"
 
     def point(self, name: str) -> tuple[int, int]:
         """Tap point by name: config override if present, else the built-in default."""
@@ -199,16 +247,18 @@ def load_config(path: str | Path) -> BotConfig:
                 "dungeon_challenge_max_taps", "boss_enter_max_taps", "boss_def_margin",
                 "boss_def_unsure_max", "equip_max_taps", "equip_offer_close_max",
                 "skin_reward_max_taps", "promo_chain_max", "promo_same_close_max",
-                "promo_back_max", "disconnect_max_confirms", "reward_max_taps", "offline_max_taps"):
+                "promo_back_max", "disconnect_max_confirms", "reward_max_taps", "offline_max_taps",
+                "login_max_taps", "char_create_max_taps", "quickuse_use_max", "faction_fate_max", "use_more_max", "mount_choice_max", "reputation_taps_per_visit",
+                "reputation_total_max", "quest_check_max", "event_rows_max", "gem_max_slot", "gem_visit_max", "gem_pick_max", "enhance_step", "enhance_press_max", "enhance_visit_max", "strong_total_max", "strong_popup_max", "qi_visit_max", "qi_total_max"):
         if key in values:
             _check_type(key, values[key], int)
-    for key in ("auto_equip", "notify_toast", "notify_sound", "notify_disconnect",
+    for key in ("auto_equip", "char_create_auto", "notify_toast", "notify_sound", "notify_disconnect",
                 "notify_purchase", "runlog_enabled"):
         if key in values:
             _check_type(key, values[key], bool)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",
                 "adb_timeout_s", "boot_timeout_s", "unknown_back_s", "unknown_restart_s",
-                "map_open_max_s", "quest_tap_interval_s", "unknown_halt_s",
+                "map_open_max_s", "quest_tap_interval_s", "unknown_halt_s", "cutscene_unknown_halt_s", "strong_interval_s", "rep_farm_cooldown_s",
                 "load_fail_retry_wait_s", "restart_backoff_base_s", "restart_backoff_max_s",
                 "recovery_give_up_s", "guide_unknown_grace_s", "jigsaw_wait_s", "dungeon_max_s",
                 "event_go_window_s", "auto_idle_wake_s", "boss_fight_max_s",
@@ -216,8 +266,9 @@ def load_config(path: str | Path) -> BotConfig:
                 "promo_close_wait_s", "promo_chain_window_s", "promo_unknown_grace_s",
                 "promo_settle_s", "disconnect_confirm_wait_s", "disconnect_maint_retry_s",
                 "disconnect_retap_s", "disconnect_no_button_s", "reward_no_button_s",
-                "reward_window_s", "offline_no_button_s", "notify_cooldown_s", "notify_stall_s",
-                "notify_no_progress_s", "notify_status_interval_s", "notify_timeout_s",
+                "reward_window_s", "offline_no_button_s", "char_create_no_button_s", "notify_cooldown_s", "notify_stall_s",
+                "notify_no_progress_s", "notify_state_stuck_s", "notify_status_interval_s",
+                "notify_timeout_s",
                 "notify_exit_flush_s", "heartbeat_interval_s"):
         if key in values:
             _check_type(key, values[key], float)
@@ -230,6 +281,15 @@ def load_config(path: str | Path) -> BotConfig:
             raise ConfigError("reference_resolution: expected [width, height] positive ints")
         values["reference_resolution"] = (res[0], res[1])
 
+    if "tasks" in values:
+        tk = values["tasks"]
+        if not isinstance(tk, dict):
+            raise ConfigError("tasks: expected a mapping of name: true/false")
+        for name, on in tk.items():
+            if name not in TASKS:
+                raise ConfigError(f"tasks: unknown task {name!r} (known: {list(TASKS)})")
+            if not isinstance(on, bool):
+                raise ConfigError(f"tasks: {name} must be true or false")
     if "points" in values:
         pts = values["points"]
         if not isinstance(pts, dict):
@@ -264,10 +324,12 @@ def load_config(path: str | Path) -> BotConfig:
                 "max_deaths_in_window", "adb_timeout_s", "boot_timeout_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
+    if not 1 <= cfg.gem_max_slot <= 4:
+        raise ConfigError("gem_max_slot: must be 1-4")
     if cfg.on_unknown not in ("halt", "recover"):
         raise ConfigError(f"on_unknown: must be 'halt' or 'recover', got {cfg.on_unknown!r}")
     for key in ("unknown_back_s", "unknown_restart_s", "map_open_max_s", "quest_tap_interval_s",
-                "unknown_halt_s", "guide_unknown_grace_s", "jigsaw_wait_s"):
+                "unknown_halt_s", "guide_unknown_grace_s", "jigsaw_wait_s", "cutscene_unknown_halt_s", "strong_interval_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.unknown_restart_s <= cfg.unknown_back_s:
@@ -275,7 +337,7 @@ def load_config(path: str | Path) -> BotConfig:
     if cfg.guide_max_repeats <= 0:
         raise ConfigError("guide_max_repeats: must be > 0")
     for key in ("load_fail_max_retries", "load_fail_retry_wait_s", "restart_backoff_base_s",
-                "restart_backoff_max_s", "recovery_give_up_s"):
+                "restart_backoff_max_s", "recovery_give_up_s", "rep_farm_cooldown_s"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
     if cfg.restart_free_count < 0:
@@ -313,13 +375,15 @@ def load_config(path: str | Path) -> BotConfig:
     if cfg.disconnect_retap_s > cfg.disconnect_maint_retry_s:
         raise ConfigError("disconnect_retap_s: must be <= disconnect_maint_retry_s")
     for key in ("reward_no_button_s", "reward_max_taps", "reward_window_s",
-                "offline_no_button_s", "offline_max_taps"):
+                "offline_no_button_s", "offline_max_taps", "login_max_taps",
+                "char_create_max_taps", "char_create_no_button_s", "quickuse_use_max", "faction_fate_max", "use_more_max", "mount_choice_max", "reputation_taps_per_visit",
+                "reputation_total_max", "quest_check_max", "gem_visit_max", "gem_pick_max", "enhance_step", "enhance_press_max", "enhance_visit_max", "strong_total_max", "strong_popup_max", "qi_visit_max", "qi_total_max"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
     for key in ("notify_cooldown_s", "notify_exit_flush_s"):
         if getattr(cfg, key) < 0:
             raise ConfigError(f"{key}: must be >= 0")
-    for key in ("notify_stall_s", "notify_no_progress_s"):
+    for key in ("notify_stall_s", "notify_no_progress_s", "notify_state_stuck_s"):
         v = getattr(cfg, key)
         if v != 0 and v < 60:
             raise ConfigError(f"{key}: must be 0 (off) or >= 60")

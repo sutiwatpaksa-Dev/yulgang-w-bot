@@ -4,13 +4,16 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from bot.states.quest_categories import CATEGORIES
 from bot.states.types import Snapshot, State
 from bot.vision.bars import read_bar
+from bot.vision.equip_list import read_view
 from bot.vision.def_box import DefStabilizer, read_def_box
 from bot.vision.exp_box import ExpReading, ExpStabilizer, read_exp_box
 from bot.vision.guide import find_guide_bubble
+from bot.vision.level import read_level
 from bot.vision.greentag import find_recommended_tags
-from bot.vision.reddot import classify_skill_dots, find_red_dots
+from bot.vision.reddot import classify_qi_dots, classify_skill_dots, find_red_dots
 
 # Checked in this order; the first template found decides the state. Dialogs that are drawn on
 # top of other screens come first (the death dialog over everything, the announcement over the
@@ -26,6 +29,8 @@ PRIORITY: list[tuple[str, State]] = [
     ("quit_confirm_text", State.QUIT_CONFIRM),
     # Load-error dialog over the gate art (0% bar): without this it would read as LOADING.
     ("load_fail_text", State.LOAD_FAILED),
+    # opened by the quick-use "ใช้"; drawn over the popup and the mount screen, so it is first
+    ("use_more_title", State.USE_MORE),
     # The game's "better equipment" popup (D26) opens over the boss result, the character
     # screen, ...: above every other cue so the bot answers it first (equip / close it).
     ("equip_offer_button", State.EQUIP_OFFER),
@@ -58,15 +63,32 @@ PRIORITY: list[tuple[str, State]] = [
     # farm is expected to sit on, so it outranks popups and the HUD.
     ("auto_mode_title", State.AUTO_MODE),
     ("announcement_title", State.ANNOUNCEMENT),
+    ("announcement_title_en", State.ANNOUNCEMENT),  # English UI (box phones start in English)
     ("login_icons", State.LOGIN_ENTER),
+    # character creation (English UI): the name dialog sits over the customize page, so it is first
+    ("char_name_title_en", State.CHAR_NAME),
+    ("char_customize_header_en", State.CHAR_CUSTOMIZE),
+    ("char_create_header_en", State.CHAR_CREATE),
     ("char_select_header", State.CHAR_SELECT),
+    ("char_select_header_en", State.CHAR_SELECT),  # English UI
     # map-loading screen: the same gate art as the login background, so it comes after login
     ("loading_gate_art", State.LOADING),
+    ("loading_bar_cap", State.LOADING),  # any loading splash (the art rotates)
     ("dungeon_page_title", State.DUNGEON_PAGE),
     # above guide_bubble (the page has its own pink bubble), event_popup_close, menu_back_arrow
     ("boss_page_def_label", State.BOSS_PAGE),
     # the "บอท" page has a close-X that looks like a promo window's: its own title wins
     ("bot_page_title", State.BOT_PAGE),
+    # the "ชื่อเสียง" page has the generic back arrow: its own title wins over MENU_SCREEN
+    ("bounty_leave_text", State.BOUNTY_DIALOG),  # the leave prompt sits over the board: first
+    ("bounty_title", State.BOUNTY_PAGE),
+    ("enh_effect_title", State.ENHANCE_EFFECT),  # modal over the enhance page: first
+    ("gem_picker_filter", State.GEM_PICKER),  # the list popup sits over the gem page: first
+    ("gem_title", State.GEM_PAGE),
+    ("enh_title", State.ENHANCE_PAGE),
+    ("qi_page_title", State.QI_PAGE),
+    ("strong_upgrade_row", State.STRONG_POPUP),
+    ("reputation_title", State.REPUTATION_PAGE),
     ("quest_follow_button", State.QUEST_DETAIL),
     ("boss_challenge_row", State.BOSS_PROMPT),
     # the same row, faded in under the "ยินดีด้วยได้รับอุปกรณ์ใหม่" banner (text peaks ~190, not 200+)
@@ -77,6 +99,7 @@ PRIORITY: list[tuple[str, State]] = [
     ("cutscene_skip", State.CUTSCENE),
     ("cutscene_skip_b", State.CUTSCENE),  # D36: same button on a gold backdrop (white-text mask)
     ("tap_to_continue_text", State.TAP_TO_CONTINUE),
+    ("tap_close_blank_text", State.TAP_TO_CONTINUE),  # "แตะพื้นที่ว่างเพื่อปิด" (rank-up result)
     # pseudo-template: found by shape/colour. Below popups/dialogs, above plain menus so a
     # bubble inside a menu (e.g. "learn skill") is followed instead of the menu being closed.
     # The boss bubble ("ลองท้าทายบอสผู้เล่นได้แล้ว!") sits under the HUD icons and its pink
@@ -115,6 +138,8 @@ DISCONNECT_EXTRAS = ("disconnect_confirm", "disconnect_maint_406")
 # "รับ" and its round-gold close-X. The paid "ไปเปิดใช้ >>" link has deliberately NO template.
 REWARD_BUTTONS = ("reward_btn_confirm", "reward_btn_close")
 OFFLINE_EXTRAS = ("offline_claim_button", "promo_close_dialog")
+CHAR_NEXT = "char_next_button_en"  # "Next Step" of the creation pages (looked up only there)
+CHAR_CONFIRM = "char_name_confirm_en"  # "Confirm" of the name dialog (looked up only there)
 HUD_TEMPLATE ="hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
@@ -171,6 +196,33 @@ class Detector:
                         if xm is not None:
                             matches["bot_page_close"] = xm
                             break
+                if state is State.BOUNTY_PAGE:
+                    for bname in ("bounty_accept_button", "bounty_go_button"):
+                        bm = self._lib.find(frame, bname)
+                        if bm is not None:
+                            matches[bname] = bm
+                if state is State.BOUNTY_DIALOG:
+                    bm = self._lib.find(frame, "bounty_cancel_button")
+                    if bm is not None:
+                        matches["bounty_cancel_button"] = bm
+                if state is State.ENHANCE_EFFECT:
+                    cm = self._lib.find(frame, "enh_effect_confirm")
+                    if cm is not None:
+                        matches["enh_effect_confirm"] = cm
+                if state in (State.GEM_PAGE, State.ENHANCE_PAGE):
+                    names = (("gem_plus_box", "gem_fuse_button") if state is State.GEM_PAGE
+                             else ("enh_button", "enh_maxed"))
+                    for gname in names:
+                        gm = self._lib.find(frame, gname)
+                        if gm is not None:
+                            matches[gname] = gm
+                    equip = read_view(frame, gems=state is State.GEM_PAGE, levels=state is State.ENHANCE_PAGE)
+                    return Snapshot(state, app=current_app, matches=matches, equip=equip)
+                if state is State.QI_PAGE:
+                    btn = self._lib.find(frame, "qi_upgrade_button")
+                    if btn is not None:
+                        matches["qi_upgrade_button"] = btn
+                    matches.update(classify_qi_dots(self._dot_finder(frame)))
                 if state is State.SKILLS_PAGE:
                     matches.update(classify_skill_dots(self._dot_finder(frame)))
                     train = self._lib.find(frame, "skill_train_button")
@@ -188,6 +240,34 @@ class Detector:
                     go = self._lib.find(frame, EVENT_GO)
                     if go is not None:
                         matches[EVENT_GO] = go
+                if state in (State.CHAR_CREATE, State.CHAR_CUSTOMIZE, State.CHAR_NAME):
+                    btn_name = CHAR_CONFIRM if state is State.CHAR_NAME else CHAR_NEXT
+                    btn = self._lib.find(frame, btn_name)
+                    if btn is not None:
+                        matches[btn_name] = btn
+                if state is State.CHOICE_REQUIRED:
+                    for fname in ("faction_fate_button", "faction_confirm_button"):
+                        fm = self._lib.find(frame, fname)
+                        if fm is not None:
+                            matches[fname] = fm
+                if state is State.REPUTATION_PAGE:
+                    for rname in ("rep_ready_button", "rep_claim_button", "rep_promote_button",
+                                  "rep_goto_gem_row", "rep_goto_farm_row", "rep_goto_farm_row2", "rep_goto_button"):
+                        rm = self._lib.find(frame, rname)
+                        if rm is not None:
+                            matches[rname] = rm
+                if state is State.USE_MORE:
+                    cm = self._lib.find(frame, "faction_confirm_button")
+                    if cm is not None:
+                        matches["faction_confirm_button"] = cm
+                if state is State.MOUNT_CHOICE:
+                    am = self._lib.find(frame, "mount_animal_rooster")
+                    if am is not None:
+                        matches["mount_animal_rooster"] = am
+                if state is State.POPUP_QUICKUSE:
+                    use = self._lib.find(frame, "quickuse_use_button")
+                    if use is not None:
+                        matches["quickuse_use_button"] = use
                 if state is State.DISCONNECTED:
                     for extra in DISCONNECT_EXTRAS:
                         em = self._lib.find(frame, extra)
@@ -214,14 +294,36 @@ class Detector:
         m = self._lib.find(frame, HUD_TEMPLATE)
         if m is not None:
             matches[HUD_TEMPLATE] = m
+            sb = self._lib.find(frame, "strong_button_label")
+            if sb is not None:
+                for d in self._dot_finder(frame):
+                    if sb.x + 5 <= d.x <= sb.x + 45 and sb.y - 90 <= d.y <= sb.y - 35:
+                        matches["strong_button_label"] = sb
+                        matches["strong_dot"] = d
+                        break
+            qc = self._lib.find(frame, "quest_done_check")
+            if qc is not None:
+                matches["quest_done_check"] = qc
+            for cat in CATEGORIES:
+                cm = self._lib.find(frame, cat.template)
+                if cm is not None:
+                    matches[cat.template] = cm
             return Snapshot(State.FARMING, app=current_app, hp=read_bar(frame, "hp"),
                             mp=read_bar(frame, "mp"), matches=matches,
-                            exp=self._read_exp(frame, State.FARMING))
+                            exp=self._read_exp(frame, State.FARMING),
+                            level=read_level(frame))
         self._exp_stable.reset()
         self._def_stable.reset()
-        if self._is_flat(frame):
+        if self._is_flat(frame) or self._is_black_caption(frame):
             return Snapshot(State.LOADING, app=current_app)
         return Snapshot(State.UNKNOWN, app=current_app)
+
+    @staticmethod
+    def _is_black_caption(frame) -> bool:
+        """Story interlude: a black screen with one line of white text (2026-12-04 real frame).
+        Over 97% near-black pixels is waited out like a loading screen, never a halt."""
+        gray = frame if frame.ndim == 2 else frame.mean(axis=2)
+        return float((gray < 25).mean()) >= 0.97
 
     @staticmethod
     def _is_flat(frame: np.ndarray) -> bool:

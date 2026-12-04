@@ -621,3 +621,14 @@ def test_random_events_never_start_a_foreign_index(tmp_path):
         assert "runtime/fleet/0/" not in " ".join(p.argv)
     assert all(c[1] in (1, 2, 3, 4) for c in mgr.calls if c[0] in ("launch", "quit"))
     assert ("launch", 0) not in mgr.calls
+
+
+def test_a_manual_start_clears_the_previous_runs_last_alert(tmp_path):
+    # the panel showed "halt" for a run that had just been started again by hand (2026-12-04)
+    r = Rig(tmp_path, n=1, mp=1)
+    r.step(0)
+    r.popen.last(1).exit(1)
+    r.orch.tick()
+    assert r.orch.last_alert(1) == "halt" and r.states[1] == "needs_human"
+    assert r.orch.request_start(1, "quest") is True
+    assert r.orch.last_alert(1) is None

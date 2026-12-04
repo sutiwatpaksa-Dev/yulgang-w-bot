@@ -133,7 +133,7 @@ class ControlConfig:
         return max(1, min(self.max_parallel, len(self.active)))
 
     # ---- render --------------------------------------------------------------------------------
-    def render(self, i: int, mode: str | None = None) -> Path:
+    def render(self, i: int, mode: str | None = None, tasks: dict | None = None) -> Path:
         """Write runtime/fleet/<i>/bot.yaml from the instance's source bot config and return it."""
         self.check_allowed(i)
         spec = self.spec(i)
@@ -142,6 +142,8 @@ class ControlConfig:
             raise _err("mode: not allowed for this instance")
         raw = _load_raw(_resolve(self.repo_root, spec.bot_config), "bot_config")
         raw["mode"] = mode
+        if tasks is not None:
+            raw["tasks"] = dict(tasks)  # validated with the rest by _validate_bot_merge
         raw["ldplayer_index"] = i
         if spec.adb_serial:
             raw["adb_serial"] = spec.adb_serial     # a physical device: no local emulator port

@@ -696,3 +696,545 @@ def test_quest_mode_wake_counter_resets_once_the_game_is_awake():
     p.decide(snap(State.FARMING))
     for _ in range(6):
         assert not any(isinstance(a, Halt) for a in p.decide(snap(State.AUTO_MODE)))
+
+
+# ---- LOGIN_ENTER must not tap a fixed point forever (English-UI trial on LD, 2026-12-04) --------
+
+def test_login_enter_taps_until_the_cap_then_captures_and_halts():
+    p, cfg, _ = make(login_max_taps=3)
+    for _ in range(3):
+        assert taps(p.decide(snap(State.LOGIN_ENTER))) == [cfg.point("enter_game")]
+    out = p.decide(snap(State.LOGIN_ENTER))
+    assert taps(out) == []
+    assert kinds(out) == ["Capture", "Halt"] and out[0].reason == "login_stuck"
+
+
+def test_login_tap_count_restarts_when_the_screen_changes():
+    p, cfg, _ = make(login_max_taps=2)
+    for _ in range(5):
+        assert taps(p.decide(snap(State.LOGIN_ENTER))) == [cfg.point("enter_game")]
+        p.decide(snap(State.LOADING))  # any other screen in between = progress
+
+
+def test_login_max_taps_config(tmp_path):
+    from bot.config import ConfigError, load_config
+    assert BotConfig(ldplayer_path=r"D:\LD", mode="level").login_max_taps == 10
+    for bad in ("0", "-1", "'x'", "1.5"):
+        f = tmp_path / "b.yaml"
+        f.write_text(f"ldplayer_path: 'D:\\\\LD'\nmode: level\nlogin_max_taps: {bad}\n",
+                     encoding="utf-8")
+        with pytest.raises(ConfigError, match="login_max_taps"):
+            load_config(f)
+
+
+# ---- character creation (English UI, box phones start without a character; 2026-12-04) --------
+from bot.vision.templates import Match  # noqa: E402
+
+CREATE_PAGES = [(State.CHAR_CREATE, "char_next_button_en", (1395, 818)),
+                (State.CHAR_CUSTOMIZE, "char_next_button_en", (1366, 814)),
+                (State.CHAR_NAME, "char_name_confirm_en", (947, 618))]
+
+
+def create_snap(state, button, xy):
+    return Snapshot(state, matches={button: Match(xy[0], xy[1], 0.99)})
+
+
+@pytest.mark.parametrize("state,button,xy", CREATE_PAGES)
+def test_character_creation_taps_where_the_button_was_found(state, button, xy):
+    p, cfg, _ = make()
+    out = p.decide(create_snap(state, button, xy))
+    assert taps(out) == [xy]  # the matched spot, never a remembered point
+
+
+@pytest.mark.parametrize("state,button,xy", CREATE_PAGES)
+def test_character_creation_never_taps_without_a_matched_button(state, button, xy):
+    p, cfg, clock = make(char_create_no_button_s=20)
+    assert taps(p.decide(snap(state))) == []
+    clock.t = 19
+    assert taps(p.decide(snap(state))) == []
+    clock.t = 21
+    out = p.decide(snap(state))
+    assert taps(out) == [] and kinds(out) == ["Capture", "Halt"]
+    assert out[0].reason == "char_create_no_button"
+
+
+@pytest.mark.parametrize("state,button,xy", CREATE_PAGES)
+def test_character_creation_page_cap_then_capture_and_halt(state, button, xy):
+    p, cfg, _ = make(char_create_max_taps=3)
+    for _ in range(3):
+        assert taps(p.decide(create_snap(state, button, xy))) == [xy]
+    out = p.decide(create_snap(state, button, xy))
+    assert taps(out) == [] and kinds(out) == ["Capture", "Halt"]
+    assert out[0].reason == "char_create_stuck"
+
+
+def test_character_creation_counts_restart_after_leaving_the_creation_pages():
+    p, cfg, _ = make(char_create_max_taps=2)
+    s, b, xy = CREATE_PAGES[0]
+    for _ in range(4):
+        assert taps(p.decide(create_snap(s, b, xy))) == [xy]
+        p.decide(snap(State.LOADING))  # progress: a different screen in between
+    # moving through the three pages is progress too: each page has its own count
+    for st, btn, pos in CREATE_PAGES * 2:
+        assert taps(p.decide(create_snap(st, btn, pos))) == [pos]
+
+
+def test_character_creation_can_be_switched_off_and_then_halts_for_a_human():
+    p, cfg, _ = make(char_create_auto=False)
+    out = p.decide(create_snap(*CREATE_PAGES[0]))
+    assert taps(out) == [] and kinds(out) == ["Capture", "Halt"]
+    assert out[0].reason == "char_create_manual"
+
+
+def test_character_creation_states_are_out_of_game():
+    from bot.states.types import is_in_game
+    for st, _, _ in CREATE_PAGES:
+        assert not is_in_game(st)
+
+
+def test_character_creation_config(tmp_path):
+    from bot.config import ConfigError, load_config
+    c = BotConfig(ldplayer_path=r"D:\LD", mode="level")
+    assert (c.char_create_auto, c.char_create_max_taps, c.char_create_no_button_s) == (True, 3, 20.0)
+    for key, bad in (("char_create_auto", "1"), ("char_create_max_taps", "0"),
+                     ("char_create_max_taps", "'x'"), ("char_create_no_button_s", "0"),
+                     ("char_create_no_button_s", "-1")):
+        f = tmp_path / "b.yaml"
+        f.write_text(f"ldplayer_path: 'D:\\LD'\nmode: level\n{key}: {bad}\n", encoding="utf-8")
+        with pytest.raises(ConfigError, match=key):
+            load_config(f)
+
+
+# ---- quick-use popup: press the matched "ใช้" (user decision 2026-12-04, D42) ---------------------
+
+def quickuse(x=1235, y=656):
+    return Snapshot(State.POPUP_QUICKUSE, matches={"quickuse_use_button": Match(x, y, 0.99)})
+
+
+def test_quickuse_taps_the_matched_use_button():
+    p, cfg, _ = make()
+    out = p.decide(quickuse(1201, 650))
+    assert taps(out) == [(1201, 650)]
+
+
+def test_quickuse_without_the_button_falls_back_to_the_close_point():
+    p, cfg, _ = make()
+    assert taps(p.decide(snap(State.POPUP_QUICKUSE))) == [cfg.point("quickuse_close")]
+
+
+def test_quickuse_use_is_capped_then_closes_instead():
+    p, cfg, _ = make(quickuse_use_max=2)
+    assert len(taps(p.decide(quickuse()))) == 1
+    assert len(taps(p.decide(quickuse()))) == 1
+    assert taps(p.decide(quickuse())) == [cfg.point("quickuse_close")]
+
+
+def test_quickuse_use_can_be_switched_off():
+    p, cfg, _ = make(quickuse_use=False)
+    assert taps(p.decide(quickuse())) == [cfg.point("quickuse_close")]
+
+
+def test_quickuse_cap_restarts_when_the_screen_changes():
+    p, cfg, _ = make(quickuse_use_max=1)
+    for _ in range(3):
+        assert taps(p.decide(quickuse())) == [(1235, 656)]
+        p.decide(snap(State.LOADING))
+
+
+# ---- faction screen: press "เป็นไปตามชะตากรรม" (user decision 2026-12-04, D43) ---------------------
+
+def faction(x=800, y=740):
+    return Snapshot(State.CHOICE_REQUIRED, matches={"faction_fate_button": Match(x, y, 0.99)})
+
+
+def test_faction_screen_taps_the_fate_button():
+    p, _, _ = make()
+    assert taps(p.decide(faction(801, 741))) == [(801, 741)]
+
+
+def test_faction_screen_without_the_button_still_halts():
+    p, _, _ = make()
+    out = p.decide(snap(State.CHOICE_REQUIRED))
+    assert kinds(out) == ["Capture", "Halt"]
+
+
+def test_faction_fate_can_be_switched_off_and_is_capped():
+    p, _, _ = make(faction_fate=False)
+    assert kinds(p.decide(faction())) == ["Capture", "Halt"]
+    p, _, _ = make(faction_fate_max=2)
+    assert len(taps(p.decide(faction()))) == 1
+    assert len(taps(p.decide(faction()))) == 1
+    assert kinds(p.decide(faction())) == ["Capture", "Halt"]
+
+
+def test_faction_confirm_dialog_is_confirmed_before_the_fate_button():
+    p, _, _ = make()
+    s = Snapshot(State.CHOICE_REQUIRED, matches={
+        "faction_fate_button": Match(800, 740, 0.9), "faction_confirm_button": Match(945, 619, 0.99)})
+    assert taps(p.decide(s)) == [(945, 619)]
+
+
+def test_faction_confirm_shares_the_tap_cap():
+    p, _, _ = make(faction_fate_max=1)
+    s = Snapshot(State.CHOICE_REQUIRED, matches={"faction_confirm_button": Match(945, 619, 0.99)})
+    assert len(taps(p.decide(s))) == 1
+    assert kinds(p.decide(s)) == ["Capture", "Halt"]
+
+
+# ---- UI-less cinematic right after a cutscene (fresh3, 2026-12-04, frame th_cinematic1) ---------
+
+def test_unknown_screen_right_after_a_cutscene_gets_the_long_grace():
+    p, _, clock = make(unknown_halt_s=8, cutscene_unknown_halt_s=60)
+    p.decide(snap(State.CUTSCENE))
+    clock.t += 3
+    p.decide(snap(State.UNKNOWN))
+    clock.t += 30
+    assert not any(isinstance(a, Halt) for a in p.decide(snap(State.UNKNOWN)))
+    clock.t += 31
+    assert any(isinstance(a, Halt) for a in p.decide(snap(State.UNKNOWN)))
+
+
+def test_unknown_screen_long_after_a_cutscene_still_halts_at_the_short_grace():
+    p, _, clock = make(unknown_halt_s=8, cutscene_unknown_halt_s=60)
+    p.decide(snap(State.CUTSCENE))
+    clock.t += 100
+    p.decide(snap(State.UNKNOWN))
+    clock.t += 9
+    assert any(isinstance(a, Halt) for a in p.decide(snap(State.UNKNOWN)))
+
+
+# ---- "ใช้เพิ่มเติม" dialog after the quick-use "ใช้" (user, 2026-12-04, D44) ------------------------
+
+def use_more():
+    return Snapshot(State.USE_MORE, matches={"faction_confirm_button": Match(945, 619, 0.99)})
+
+
+def test_use_more_dialog_is_confirmed():
+    p, _, _ = make()
+    assert taps(p.decide(use_more())) == [(945, 619)]
+
+
+def test_use_more_without_the_button_waits_and_is_capped():
+    p, _, _ = make(use_more_max=2)
+    assert taps(p.decide(snap(State.USE_MORE))) == []
+    assert len(taps(p.decide(use_more()))) == 1
+    assert len(taps(p.decide(use_more()))) == 1
+    assert kinds(p.decide(use_more())) == ["Capture", "Halt"]
+
+
+# ---- mount choice: pick an animal first, then the game's own "choose" button (D44) --------------
+
+def mount(animal=True):
+    m = {"mount_choice_button": Match(800, 770, 0.99)}
+    if animal:
+        m["mount_animal_rooster"] = Match(382, 723, 0.99)
+    return Snapshot(State.MOUNT_CHOICE, matches=m)
+
+
+def test_mount_taps_the_animal_then_the_choose_button():
+    p, _, _ = make()
+    first = taps(p.decide(mount()))
+    assert len(first) == 1 and abs(first[0][0] - 382) <= 20 and first[0][1] < 723 - 100
+    assert taps(p.decide(mount())) == [(800, 770)]
+    assert len(taps(p.decide(mount()))) == 1  # next cycle starts with the animal again
+
+
+def test_mount_without_an_animal_match_taps_only_the_button():
+    p, _, _ = make()
+    assert taps(p.decide(mount(animal=False))) == [(800, 770)]
+
+
+def test_mount_cycles_are_capped_then_captures_and_halts():
+    p, _, _ = make(mount_choice_max=2)
+    for _ in range(4):
+        assert not any(isinstance(a, Halt) for a in p.decide(mount()))
+    assert kinds(p.decide(mount())) == ["Capture", "Halt"]
+
+
+def test_mount_cycle_count_restarts_when_the_screen_changes():
+    p, _, _ = make(mount_choice_max=1)
+    for _ in range(3):
+        assert not any(isinstance(a, Halt) for a in p.decide(mount()))
+        assert not any(isinstance(a, Halt) for a in p.decide(mount()))
+        p.decide(snap(State.LOADING))
+
+
+# ---- unknown bubble + the game moving on = not stuck (user, 2026-12-04, P2) --------------------
+
+def test_unknown_bubble_does_not_halt_while_the_game_keeps_moving_on():
+    # a bubble can stay up for minutes while the quest goes on (cutscenes, bosses, dialogs)
+    p, _, clock = make_quest(guide_unknown_grace_s=30)
+    halted = False
+    for t in range(0, 300, 6):
+        clock.t = t
+        s = (guide_snap(known=False) if t % 12 == 0
+             else snap(State.CUTSCENE) if t % 24 == 6 else snap(State.FARMING))
+        halted = halted or any(isinstance(a, Halt) for a in p.decide(s))
+    assert not halted
+
+
+def test_unknown_bubble_does_not_halt_while_exp_is_coming_in():
+    from bot.vision.exp_box import ExpReading
+    p, _, clock = make_quest(guide_unknown_grace_s=30)
+    exp = ExpReading(72, 16, Match(0, 0, 1.0))
+    halted = False
+    for t in range(0, 200, 6):
+        clock.t = t
+        s = (guide_snap(known=False) if t % 12 == 0
+             else Snapshot(State.FARMING, exp=exp))
+        halted = halted or any(isinstance(a, Halt) for a in p.decide(s))
+    assert not halted
+
+
+def test_unknown_bubble_with_zero_exp_still_halts():
+    from bot.vision.exp_box import ExpReading
+    p, _, clock = make_quest(guide_unknown_grace_s=30)
+    exp = ExpReading(0, 0, Match(0, 0, 1.0))
+    halted = False
+    for t in range(0, 120, 6):
+        clock.t = t
+        s = (guide_snap(known=False) if t % 12 == 0
+             else Snapshot(State.FARMING, exp=exp))
+        halted = halted or any(isinstance(a, Halt) for a in p.decide(s))
+    assert halted
+
+
+# ---- "ชื่อเสียง" (reputation) page: press only the buttons the game marks ready (D47) -----------
+
+def rep(ready=True, claim=True, promote=True):
+    m = {}
+    if ready:
+        m["rep_ready_button"] = Match(1484, 362, 0.99)
+    if claim:
+        m["rep_claim_button"] = Match(801, 804, 0.99)
+    if promote:
+        m["rep_promote_button"] = Match(1311, 811, 0.99)
+    return Snapshot(State.REPUTATION_PAGE, matches=m)
+
+
+def test_reputation_presses_ready_then_claim_then_promote_then_backs_out():
+    p, _, _ = make_quest()
+    assert taps(p.decide(rep())) == [(1484, 362)]
+    assert taps(p.decide(rep(ready=False))) == [(801, 804)]
+    assert taps(p.decide(rep(ready=False, claim=False))) == [(1311, 811)]
+    out = p.decide(rep(ready=False, claim=False, promote=False))
+    assert any(isinstance(a, Back) for a in out) and not taps(out)
+
+
+def test_reputation_never_taps_a_remembered_point():
+    p, _, _ = make_quest()
+    out = p.decide(Snapshot(State.REPUTATION_PAGE))
+    assert not taps(out) and any(isinstance(a, Back) for a in out)
+
+
+def test_reputation_each_button_is_capped_per_visit_then_back():
+    p, _, _ = make_quest(reputation_taps_per_visit=2)
+    assert len(taps(p.decide(rep()))) == 1
+    assert len(taps(p.decide(rep()))) == 1
+    out = p.decide(rep(claim=False, promote=False))
+    assert not taps(out) and any(isinstance(a, Back) for a in out)
+
+
+def test_reputation_total_cap_over_the_run_stops_the_loop_with_a_picture():
+    p, _, _ = make_quest(reputation_taps_per_visit=1, reputation_total_max=3)
+    for _ in range(3):
+        assert len(taps(p.decide(rep(claim=False, promote=False)))) == 1
+        p.decide(snap(State.FARMING))  # left the page: a new visit
+    out = p.decide(rep(claim=False, promote=False))
+    assert kinds(out)[:2] == ["Capture", "Halt"] or any(isinstance(a, Halt) for a in out)
+
+
+def test_reputation_outside_quest_mode_just_backs_out():
+    p, _, _ = make()
+    out = p.decide(rep())
+    assert not taps(out) and any(isinstance(a, Back) for a in out)
+
+
+# ---- "เลื่อนขั้นสำเร็จ": tap the empty area the game names (D47) ---------------------------------
+
+def test_rank_up_done_taps_the_matched_close_hint_not_a_remembered_point():
+    p, _, _ = make_quest()
+    s = Snapshot(State.TAP_TO_CONTINUE, matches={"tap_close_blank_text": Match(800, 847, 0.99)})
+    assert taps(p.decide(s)) == [(800, 847)]
+
+
+def test_plain_tap_to_continue_keeps_its_fixed_point():
+    p, cfg, _ = make_quest()
+    assert taps(p.decide(snap(State.TAP_TO_CONTINUE))) == [cfg.point("tap_continue")]
+
+
+# --- D50: green check on a quest row = claimable, tap that row ---
+def test_quest_check_taps_the_row_of_the_green_check():
+    p, cfg, clock = make_quest(quest_tap_interval_s=15)
+    s = Snapshot(State.FARMING, matches={"quest_done_check": Match(331, 400, 0.99)})
+    assert taps(p.decide(s)) == [(cfg.point("quest_panel")[0], 400)]
+
+
+def test_quest_check_falls_back_to_top_row_after_cap():
+    p, cfg, clock = make_quest(quest_tap_interval_s=1, quest_check_max=2)
+    s = Snapshot(State.FARMING, matches={"quest_done_check": Match(331, 400, 0.99)})
+    out = []
+    for i in range(3):
+        clock.t = i * 5
+        out.append(taps(p.decide(s)))
+    assert out[2] == [cfg.point("quest_panel")]
+
+
+def test_quest_check_counter_resets_when_no_check():
+    p, cfg, clock = make_quest(quest_tap_interval_s=1, quest_check_max=1)
+    s = Snapshot(State.FARMING, matches={"quest_done_check": Match(331, 400, 0.99)})
+    p.decide(s)
+    clock.t = 5
+    p.decide(snap(State.FARMING))
+    clock.t = 10
+    assert taps(p.decide(s)) == [(cfg.point("quest_panel")[0], 400)]
+
+
+# --- D51: "แข็งแกร่ง" popup and the "ปราณ" page ---
+def _qi(n_slots=3, dot=True):
+    m = {"qi_upgrade_button": Match(1310, 795, 1.0)}
+    if dot:
+        m["qi_upgrade_dot"] = Match(1403, 762, 0.8)
+    for i in range(n_slots):
+        m[f"qi_slot_{i}"] = Match(386 + 182 * i, 217, 0.8)
+    return Snapshot(State.QI_PAGE, matches=m)
+
+
+def test_strong_button_with_dot_is_pressed_on_a_timer():
+    p, cfg, clock = make_quest(strong_interval_s=45)
+    s = Snapshot(State.FARMING, matches={"strong_button_label": Match(1120, 541, 1.0)})
+    assert taps(p.decide(s))[0] == (1120, 511)
+    clock.t = 5
+    assert (1120, 511) not in taps(p.decide(s))
+
+
+def test_strong_popup_taps_upgrade_row_then_backs_out():
+    p, cfg, clock = make_quest(strong_popup_max=1)
+    s = Snapshot(State.STRONG_POPUP, matches={"strong_upgrade_row": Match(1012, 560, 1.0)})
+    assert taps(p.decide(s)) == [(1012, 560)]
+    assert "Back" in kinds(p.decide(s))
+
+
+def test_qi_page_rotates_slots_and_presses_upgrade():
+    p, cfg, clock = make_quest()
+    s = _qi()
+    seq = [taps(p.decide(s))[0] for _ in range(6)]
+    assert seq == [(342, 260), (1310, 795), (524, 260), (1310, 795), (706, 260), (1310, 795)]
+    assert taps(p.decide(s))[0] == (342, 260)  # wraps to the first slot
+
+
+def test_qi_page_backs_out_when_the_upgrade_dot_is_gone():
+    p, cfg, clock = make_quest()
+    assert kinds(p.decide(_qi(dot=False)))[0] == "Back"
+
+
+def test_qi_page_visit_cap_captures_and_backs_out():
+    p, cfg, clock = make_quest(qi_visit_max=2)
+    s = _qi()
+    for _ in range(4):
+        p.decide(s)
+    out = p.decide(s)
+    assert "Capture" in kinds(out) and "Back" in kinds(out)
+
+
+def test_qi_page_other_modes_just_back():
+    p, cfg, clock = make()
+    assert kinds(p.decide(_qi()))[0] == "Back"
+
+
+# --- D52: task switches ---
+def test_disabled_reputation_backs_out_instead_of_pressing():
+    p, cfg, clock = make_quest(tasks={"reputation": False})
+    s = Snapshot(State.REPUTATION_PAGE, matches={"rep_ready_button": Match(800, 700, 0.99)})
+    assert taps(p.decide(s)) == [] and kinds(p.decide(s))[0] == "Back"
+
+
+def test_disabled_qi_upgrade_ignores_the_strong_button_and_backs_out_of_the_page():
+    p, cfg, clock = make_quest(tasks={"qi_upgrade": False})
+    s = Snapshot(State.FARMING, matches={"strong_button_label": Match(1120, 541, 1.0)})
+    assert (1120, 511) not in taps(p.decide(s))
+    assert kinds(p.decide(_qi()))[0] == "Back"
+
+
+def test_disabled_side_quests_does_not_tap_the_check_row():
+    p, cfg, clock = make_quest(tasks={"side_quests": False})
+    s = Snapshot(State.FARMING, matches={"quest_done_check": Match(331, 400, 0.99)})
+    assert taps(p.decide(s)) == [cfg.point("quest_panel")]
+
+
+def test_disabled_boss_challenge_cancels_the_prompt_in_quest_mode():
+    p, cfg, clock = make_quest(tasks={"boss_challenge": False})
+    s = Snapshot(State.BOSS_PROMPT, matches={"boss_challenge_row": Match(1290, 620, 0.99)})
+    assert taps(p.decide(s)) == [cfg.point("boss_cancel")]
+
+
+def test_disabled_skills_page_backs_out():
+    p, cfg, clock = make_quest(tasks={"skills": False})
+    s = Snapshot(State.SKILLS_PAGE, matches={"red_dot_slot": Match(500, 300, 0.9)})
+    assert taps(p.decide(s)) == [] and kinds(p.decide(s))[0] == "Back"
+
+
+# --- D54: "ประกาศจับ" board ---
+def test_bounty_page_accepts_once_then_backs_out():
+    p, cfg, clock = make_quest()
+    s = Snapshot(State.BOUNTY_PAGE, matches={"bounty_accept_button": Match(260, 659, 1.0)})
+    for _ in range(3):
+        assert taps(p.decide(s)) == [(260, 659)]
+    assert kinds(p.decide(s))[0] == "Back"
+
+
+def test_bounty_page_presses_go_when_a_bounty_is_accepted():
+    p, cfg, clock = make_quest()
+    s = Snapshot(State.BOUNTY_PAGE, matches={"bounty_accept_button": Match(260, 659, 1.0),
+                                             "bounty_go_button": Match(1335, 659, 1.0)})
+    assert taps(p.decide(s)) == [(1335, 659)]
+
+
+def test_bounty_page_other_modes_just_back():
+    p, cfg, clock = make()
+    s = Snapshot(State.BOUNTY_PAGE, matches={"bounty_accept_button": Match(260, 659, 1.0)})
+    assert kinds(p.decide(s))[0] == "Back"
+
+
+def test_bounty_dialog_presses_cancel_then_halts_if_it_stays():
+    p, cfg, clock = make_quest()
+    s = Snapshot(State.BOUNTY_DIALOG, matches={"bounty_cancel_button": Match(652, 619, 1.0)})
+    for _ in range(3):
+        assert taps(p.decide(s)) == [(652, 619)]
+    out = p.decide(s)
+    assert "Halt" in kinds(out)
+
+
+# --- D55: quest category rows (green text) decided from a table ---
+def test_category_row_is_tapped_at_its_own_row():
+    p, cfg, _ = make_quest(quest_tap_interval_s=15)
+    s = Snapshot(State.FARMING, matches={"qcat_exp_dungeon": Match(100, 386, 0.99)})
+    assert taps(p.decide(s)) == [(cfg.point("quest_panel")[0], 386)]
+
+
+def test_category_row_is_skipped_when_its_task_is_off_and_counted():
+    p, cfg, _ = make_quest(quest_tap_interval_s=15, tasks={"exp_dungeon": False})
+    s = Snapshot(State.FARMING, matches={"qcat_exp_dungeon": Match(100, 386, 0.99)})
+    assert taps(p.decide(s)) == [cfg.point("quest_panel")]
+    assert p.category_skipped == {"exp_dungeon": 1}
+
+
+def test_category_row_falls_back_after_cap_and_resets_when_gone():
+    p, cfg, clock = make_quest(quest_tap_interval_s=1, quest_check_max=2)
+    s = Snapshot(State.FARMING, matches={"qcat_exp_dungeon": Match(100, 386, 0.99)})
+    out = []
+    for i in range(3):
+        clock.t = i * 5
+        out.append(taps(p.decide(s)))
+    assert out[2] == [cfg.point("quest_panel")]
+    clock.t = 20
+    p.decide(Snapshot(State.FARMING))
+    clock.t = 25
+    assert taps(p.decide(s)) == [(cfg.point("quest_panel")[0], 386)]
+
+
+def test_green_check_outranks_a_category_row():
+    p, cfg, _ = make_quest(quest_tap_interval_s=15)
+    s = Snapshot(State.FARMING, matches={"quest_done_check": Match(331, 400, 0.99),
+                                         "qcat_exp_dungeon": Match(100, 386, 0.99)})
+    assert taps(p.decide(s)) == [(cfg.point("quest_panel")[0], 400)]

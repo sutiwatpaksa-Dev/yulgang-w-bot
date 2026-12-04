@@ -25,7 +25,7 @@ def glyphs():
 
 
 def test_def_glyph_set_is_the_four_digits_with_samples(glyphs):
-    assert sorted(glyphs) == [1, 2, 3, 4, 5, 7, 8]  # no samples yet of 0, 6, 9
+    assert sorted(glyphs) == [1, 2, 3, 4, 5, 7, 8, 9]  # no samples yet of 0, 6
     assert all(t.shape == (DEF_SPEC.canvas_h, DEF_SPEC.canvas_w) for t in glyphs.values())
     assert (DEF_SPEC.canvas_w, DEF_SPEC.canvas_h) == (18, 28)
 
@@ -113,3 +113,12 @@ def test_exp_reader_is_a_thin_wrapper_over_the_parameterised_reader():
     band[3:21, 10:24] = g
     assert exp_box.read_digits(band, digits, exp_box.EXP_SPEC) == exp_box.read_number(band, digits)
     assert exp_box.read_number(band, digits) == 5
+
+
+@have_frames
+def test_boss_page_reads_191_and_391_after_the_digit_9_was_added():
+    # fresh3 (2026-12-04): recommended DEF 191, our DEF 391; before the 9 template this halted
+    if not (FRAMES / "th_boss_def191_391.png").is_file():
+        pytest.skip("frame not present locally")
+    assert read_def_box(load("th_boss_def191_391")) == (191, 391)
+    assert read_def_box(load("boss_page_def32_51")) == (32, 51)  # the other frames read the same

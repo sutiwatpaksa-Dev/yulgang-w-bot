@@ -233,13 +233,14 @@ def test_state_rows_and_button_reasons(tmp_path):
     d = r.cfg.paths.logs_dir(2)
     d.mkdir(parents=True)
     (d / "status.json").write_text(json.dumps({"state": "FARMING", "online": True,
-                                               "exp_per_min": 120}), encoding="utf-8")
+                                               "exp_per_min": 120, "level": 14}), encoding="utf-8")
     r.svc.drain()
     st = r.svc.state()
     assert st["machine_id"] == "pc1" and st["free_ram_mb"] == 3000
     row = {x["index"]: x for x in st["instances"]}
     assert row[0]["is_main"] is True and row[2]["is_main"] is False
     assert row[2]["label"] == "inst2" and row[2]["game_state"] == "FARMING"
+    assert row[2]["level"] == 14 and row[0]["level"] is None
     assert row[2]["online"] is True and row[2]["emulator"] is True
     assert row[2]["modes"] == ["quest", "level", "monster"] and row[2]["mode"] == "quest"
     assert row[2]["can"] == {"start": "busy", "stop": None, "restart": None}
@@ -315,3 +316,9 @@ def test_log_tail_and_capture_path(tmp_path):
 def test_cached_free_ram(tmp_path):
     r = Rig(tmp_path, ram=1234)
     assert r.svc.cached_free_ram() == 1234
+
+
+def test_tasks_validated_by_preflight():
+    assert preflight(2, start(tasks={"reputation": False}), view()) is None
+    for bad in ({"nope": True}, {"reputation": "yes"}, ["reputation"]):
+        assert preflight(2, start(tasks=bad), view()) == "bad_tasks"

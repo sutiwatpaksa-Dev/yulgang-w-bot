@@ -272,7 +272,8 @@ def test_chapter_title_timer_restarts_for_each_card():
 
 
 def test_chapter_title_is_not_unknown_and_does_not_start_the_unknown_timer():
-    p, _, clock = make(on_unknown="halt", unknown_halt_s=8.0, chapter_title_max_s=300.0)
+    p, _, clock = make(on_unknown="halt", unknown_halt_s=8.0, cutscene_unknown_halt_s=8.0,
+                       chapter_title_max_s=300.0)
     for t in range(0, 20, 2):
         clock.t = t
         a = p.decide(chapter())

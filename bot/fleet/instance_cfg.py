@@ -192,7 +192,7 @@ class FleetConfig:
         merged["adb_port"] = adb_port(i)
         return merged
 
-    def render(self, i: int, mode: str | None = None) -> Path:
+    def render(self, i: int, mode: str | None = None, tasks: dict | None = None) -> Path:
         """Write runtime/fleet/<i>/bot.yaml (+ logs/ and captures/) and return its path.
         `mode` (control panel) overrides the mode of the merged config."""
         self.check_allowed(i)
@@ -203,6 +203,8 @@ class FleetConfig:
         merged = self.merged_bot_config(i)
         if mode is not None:
             merged["mode"] = mode
+        if tasks is not None:
+            merged["tasks"] = dict(tasks)
         out.write_text(yaml.safe_dump(merged, allow_unicode=True, sort_keys=False),
                        encoding="utf-8")
         return out

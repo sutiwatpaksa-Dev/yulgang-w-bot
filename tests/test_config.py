@@ -208,3 +208,19 @@ def test_guide_unknown_grace_default_and_validation(tmp_path):
     assert load_config(write(tmp_path, MINIMAL)).guide_unknown_grace_s == 30.0
     with pytest.raises(ConfigError, match="guide_unknown_grace_s"):
         load_config(write(tmp_path, MINIMAL + "    guide_unknown_grace_s: 0\n"))
+
+
+# ---- D52 task switches ----
+def test_tasks_default_by_mode():
+    from bot.config import TASKS, default_tasks
+    assert all(default_tasks("quest").values()) and set(default_tasks("quest")) == set(TASKS)
+    assert [t for t, on in default_tasks("level").items() if on] == ["bot_page"]
+    assert not any(default_tasks("monster").values())
+
+
+def test_tasks_override_and_validation(tmp_path):
+    cfg = load_config(write(tmp_path, MINIMAL + "    tasks: {reputation: true}\n"))
+    assert cfg.task_on("reputation") and not cfg.task_on("qi_upgrade")
+    for bad in ("tasks: {nope: true}", "tasks: {reputation: 1}", "tasks: [reputation]"):
+        with pytest.raises(ConfigError):
+            load_config(write(tmp_path, MINIMAL + f"    {bad}\n"))

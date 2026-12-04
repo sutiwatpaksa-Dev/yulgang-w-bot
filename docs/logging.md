@@ -227,7 +227,7 @@ exit code: `0` สำเร็จ, `1` ไม่พบไฟล์ล็อก�
 | บอทตาย exit 2 / "driver failure" | `analyze` หัวข้อ Driver; `events.jsonl` กรอง `adb_*` และ `halt` (`driver_failure: true`) | ลำดับ `adb_retry` (plain -> retry -> restart_server -> reboot) แล้ว `adb_failure` บอกว่าล้มที่ขั้นไหน ถ้าถึง `reboot` แต่ไม่กลับมา ดูสถานะอีมูเลเตอร์ (`docs/launcher.md`) |
 | adb สะดุดบ่อยแต่บอทไม่ตาย | `adb_retry`, `screencap_retry`, `screencap_salvaged` ใน heartbeat (`adb_errors`, `driver`) | สะดุดเป็นช่วงๆ มักเป็นเพราะ RAM ตึงหรืออีมูเลเตอร์หนัก เทียบกับ `free_ram_mb` |
 | บอทค้าง / ไม่ขยับ | heartbeat ล่าสุดใน `events.jsonl` (ห่างเกิน 3 รอบ = ลูปค้าง); `status.json` `updated_at`; `run-summary.json` ที่ `updated_at` ไม่เดิน | ไม่มี `run_end` + heartbeat หยุด = โปรเซสค้างหรือถูกฆ่า ดู `loop_ms_max` ของ heartbeat สุดท้ายว่ามีรอบช้าก่อนค้างไหม |
-| ฟาร์มแต่ไม่ได้ EXP (stalled) | `alert` ชนิด `stalled`/`no_progress`; `seconds_per_state` | ดูว่าเวลาไปอยู่สถานะไหน (UNKNOWN, DEAD, LOAD_FAILED) |
+| ฟาร์มแต่ไม่ได้ EXP (stalled) | `alert` ชนิด `stalled`/`no_progress`/`state_stuck`; `seconds_per_state` | ดูว่าเวลาไปอยู่สถานะไหน (UNKNOWN, DEAD, LOAD_FAILED) |
 | บอท halt | `halt` + `state` ก่อนหน้า (event `state` ล่าสุด), `alerts.log`, PNG ใน captures ที่ชื่อเวลาใกล้เคียง (`capture`) | reason ของ policy บอกเงื่อนไข; ใช้ `captures-index.txt` หาภาพที่เกี่ยวข้อง |
 | หลุดการเชื่อมต่อ / ปิดปรับปรุง | `alert` ชนิด `disconnected`, `maintenance`, `back_online` (`n` = วินาทีที่ออฟไลน์); `state` ที่ไป DISCONNECTED | ดูเวลาระหว่าง `disconnected` กับ `back_online` |
 | RAM ต่ำ | `heartbeat.free_ram_mb`; `analyze` บรรทัด "free RAM"; แผงควบคุม (RAM ว่างของเครื่อง) | RAM ต่ำ + `adb_retry` เพิ่ม = ลดจำนวนอินสแตนซ์ |

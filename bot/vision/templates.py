@@ -63,6 +63,9 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "guide_skills_text": TemplateSpec(0.6, (1200, 480, 1500, 600), "white"),
     "event_popup_close": TemplateSpec(0.8, (1300, 60, 1560, 220), "white"),
     "boss_challenge_row": TemplateSpec(0.8, (1100, 560, 1500, 730), "white"),
+    # gold cap of the loading bar, bottom-left of every loading splash (the art rotates, so the art
+    # is no cue): 0.98+ on loading frames, <= 0.71 elsewhere (load-error dialog 0.93 outranks it)
+    "loading_bar_cap": TemplateSpec(0.95, (0, 860, 60, 900), "none"),
     # body text of the load-error dialog over the gate art (self 1.00 vs others <= 0.35)
     "load_fail_text": TemplateSpec(0.85, (560, 380, 1040, 470), "none"),
     # EXP-dungeon level gate (D24); thresholds picked from the real-frame gap, see
@@ -125,6 +128,39 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "reward_btn_close": TemplateSpec(0.8, (700, 540, 880, 700), "white"),
     "reward_btn_confirm": TemplateSpec(0.8, (700, 540, 880, 700), "white"),
     "offline_reward_label": TemplateSpec(0.8, (430, 240, 1180, 320), "white"),
+    # green check on a claimable quest-panel row (D50): self 0.93-1.00
+    # D55 category row text: 0.96+ on the 8 frames showing the row, <= 0.47 elsewhere
+    # D56 enhance / gem pages: each cue 1.0 on its own frames, <= 0.61 on every other frame
+    "gem_title": TemplateSpec(0.85, (60, 0, 300, 90), "none"),
+    "gem_picker_filter": TemplateSpec(0.85, (780, 225, 1360, 320), "none"),
+    "gem_plus_box": TemplateSpec(0.85, (940, 670, 1070, 800), "none"),
+    "gem_fuse_button": TemplateSpec(0.85, (950, 790, 1200, 900), "none"),
+    # "new effect" popup (glow pulses: 1.0 on the one frame, <= 0.48 elsewhere)
+    "enh_effect_title": TemplateSpec(0.7, (450, 60, 1150, 200), "none"),
+    "enh_effect_confirm": TemplateSpec(0.85, (600, 760, 1000, 880), "none"),
+    "enh_title": TemplateSpec(0.85, (60, 0, 300, 90), "none"),
+    "enh_button": TemplateSpec(0.85, (950, 790, 1200, 900), "none"),
+    "enh_maxed": TemplateSpec(0.85, (950, 750, 1200, 850), "none"),
+    "qcat_socket_gem": TemplateSpec(0.85, (0, 180, 380, 480), "none"),
+    # D57 promotion requirement rows of the reputation page (looked up only there: the same "ไป"
+    # button exists on other pages, e.g. the market at 0.96)
+    "rep_goto_gem_row": TemplateSpec(0.85, (1050, 330, 1430, 520), "none"),
+    # the condition text scrolls (marquee): the phrase "เลเวลหรือ" is in every state of it (0.76 vs <= 0.65)
+    "rep_goto_farm_row2": TemplateSpec(0.72, (1050, 330, 1430, 520), "none"),
+    "rep_goto_farm_row": TemplateSpec(0.85, (1050, 330, 1430, 520), "none"),
+    "rep_goto_button": TemplateSpec(0.93, (1420, 330, 1570, 520), "none"),
+    "qcat_exp_dungeon": TemplateSpec(0.85, (0, 180, 380, 480), "none"),
+    "quest_done_check": TemplateSpec(0.85, (0, 180, 380, 480), "none"),
+    # "ปราณ" / "แข็งแกร่ง" flow (D51): self 1.00, others <= 0.73 (strong label 0.88-1.00 on every HUD)
+    "bounty_title": TemplateSpec(0.85, (0, 0, 400, 100)),
+    "bounty_accept_button": TemplateSpec(0.85, (80, 600, 1520, 720)),
+    "bounty_go_button": TemplateSpec(0.85, (80, 600, 1520, 720)),
+    "bounty_leave_text": TemplateSpec(0.85, (450, 380, 1150, 460)),
+    "bounty_cancel_button": TemplateSpec(0.85, (500, 560, 800, 660)),
+    "qi_page_title": TemplateSpec(0.85, (0, 0, 320, 100)),
+    "strong_upgrade_row": TemplateSpec(0.85, (800, 440, 1300, 680)),
+    "strong_button_label": TemplateSpec(0.85, (1000, 420, 1250, 620)),
+    "qi_upgrade_button": TemplateSpec(0.85, (1100, 700, 1580, 880)),
     "offline_claim_button": TemplateSpec(0.8, (650, 680, 950, 780), "white"),
 }
 

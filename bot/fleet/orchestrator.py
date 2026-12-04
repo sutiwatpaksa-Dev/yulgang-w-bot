@@ -57,6 +57,7 @@ class _Inst:
         self.index = index
         self.state = "queued"
         self.mode: str | None = None
+        self.tasks: dict | None = None  # D52: panel's task switches of the last start
         self.last_exit: int | None = None
         self.restart_after = False
         self.proc = None
@@ -223,7 +224,7 @@ class FleetOrchestrator:
             raise FleetError("not_allowed")
         return inst
 
-    def request_start(self, i: int, mode: str | None = None) -> bool:
+    def request_start(self, i: int, mode: str | None = None, tasks: dict | None = None) -> bool:
         inst = self._get(i)
         if self._stopping_all or self.aborted is not None:
             return False
@@ -231,10 +232,15 @@ class FleetOrchestrator:
             return False
         if not self._begun:
             self._begin()
-        self._cfg.render(i, mode)  # may raise: the caller reports a bad config
+        if tasks is None:
+            self._cfg.render(i, mode)  # may raise: the caller reports a bad config
+        else:
+            self._cfg.render(i, mode, tasks)
         inst.mode = mode
+        inst.tasks = tasks
         inst.failures = 0
         inst.restart_after = False
+        inst.last_alert = None  # a new run: the previous run's alert is not this run's
         inst.state = "queued"
         return True
 
@@ -257,7 +263,7 @@ class FleetOrchestrator:
     def request_restart(self, i: int) -> bool:
         inst = self._get(i)
         if inst.state in ("idle", "stopped", "needs_human", "failed"):
-            return self.request_start(i, inst.mode)
+            return self.request_start(i, inst.mode, inst.tasks)
         if self._stopping_all or self.aborted is not None:
             return False
         if not self._stop_inst(inst, self._clock()):

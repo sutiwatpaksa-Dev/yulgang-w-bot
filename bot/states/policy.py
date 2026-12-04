@@ -8,6 +8,9 @@ from typing import Callable
 
 from bot.config import BotConfig
 from bot.states.detector import PROMO_MONEY, PROMO_X, REWARD_BUTTONS
+from bot.states.quest_categories import CATEGORIES
+from bot.tasks.enhance import Enhance
+from bot.tasks.socket_gem import SocketGem
 from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, State, StopApp,
                               Tap, Wait, is_in_game)
 
@@ -23,6 +26,10 @@ REWARD_MAX_X = 950
 OFFLINE_RESULT_WAIT_S = 30.0  # a reward dialog this soon after the claim tap = the claim's result
 OFFLINE_GUARD_WINDOW_S = 120.0  # offline_max_taps counts taps within this window
 
+EVENT_ROW_PITCH = 150  # level-up activity popup: distance between two rows ("ไป" buttons)
+EVENT_ROWS = 3         # rows visible without scrolling
+MOUNT_ANIMAL_DY = 240  # name plate -> animal body, 1600x900 frame
+
 # state -> (button name in ui_points, seconds to wait afterwards)
 _DISMISS: dict[State, tuple[str, float]] = {
     State.ANNOUNCEMENT: ("announcement_close", 1.5),
@@ -31,6 +38,11 @@ _DISMISS: dict[State, tuple[str, float]] = {
     State.POPUP_QUICKUSE: ("quickuse_close", 1.0),
     State.CUTSCENE: ("cutscene_skip", 2.0),
 }
+
+
+# creation page -> the template of the one button the bot may press there
+_CREATE_PAGES = {State.CHAR_CREATE: "char_next_button_en", State.CHAR_CUSTOMIZE: "char_next_button_en",
+                 State.CHAR_NAME: "char_name_confirm_en"}
 
 
 class Policy:
@@ -44,6 +56,20 @@ class Policy:
         self._backed_out = False
         self._loading_since: float | None = None
         self._last_quest_tap: float | None = None
+        self._quest_check_taps = 0
+        self._cat_taps: dict[str, int] = {}
+        self._gem = SocketGem(cfg)  # D56: separate components, each with its own counters
+        self._enh = Enhance(cfg)
+        self.category_skipped: dict[str, int] = {}  # D55: rows seen while their task is off
+        self._strong_last: float | None = None
+        self._strong_total = 0
+        self._strong_popup_taps = 0
+        self._qi_phase = 0
+        self._bounty_taps = 0
+        self._bounty_cancels = 0
+        self._qi_idx = 0
+        self._qi_visit = 0
+        self._qi_total = 0
         self._guide_repeats = 0
         self._auto_wakes = 0
         self._guide_unknown_since: float | None = None
@@ -61,6 +87,7 @@ class Policy:
         self._go_taps: list[float] = []
         self._challenge_taps = 0
         self._dungeon_exhausted = False
+        self._event_rows_taps = 0
         self._dungeon_since: float | None = None
         self._idle_since: float | None = None  # AUTO_MODE with EXP 0 seen since (farm modes)
         # personal boss (D27)
@@ -91,6 +118,22 @@ class Policy:
         self._offline_claimed = False  # the claim's reward dialog was seen: only the X is left
         self._offline_claimed_at: float | None = None  # time of the claim tap
         self._offline_taps: list[float] = []
+        self._cinematic_seen: float | None = None  # last CUTSCENE / CHAPTER_TITLE poll
+        self._unknown_cinematic = False  # this unknown episode began right after one
+        self._farm_until = 0.0
+        self._effect_taps = 0
+        self._rep_goto_taps = 0
+        self._rep_goto_last: dict[str, float] = {}
+        self._rep_taps: dict[str, int] = {}  # per-button presses on this visit of the reputation page
+        self._rep_total = 0
+        self._use_more_taps = 0
+        self._mount_cycles = 0
+        self._mount_step = 0  # 0 = next tap picks the animal, 1 = next tap is the choose button
+        self._fate_taps = 0  # consecutive faction fate-button taps
+        self._quickuse_taps = 0  # consecutive "ใช้" taps on the quick-use popup
+        self._login_taps = 0  # consecutive enter-game taps; any other screen resets it
+        self._create_taps: dict[State, int] = {}  # taps per creation page; leaving creation clears it
+        self._create_no_button_since: float | None = None
         self._offline_no_claim_since: float | None = None
         self._offline_nomatch_since: float | None = None
         self._offline_captured: set[str] = set()
@@ -104,6 +147,12 @@ class Policy:
         now = self._clock()
         state = snap.state
         prev, self._prev = self._prev, state
+        if self._guide_unknown_since is not None and self._game_moved_on(snap):
+            # an unmapped bubble is only "stuck" while nothing else happens: another screen, or
+            # EXP coming in, means the quest goes on and the bubble is just a hint
+            self._guide_unknown_since = now
+        if state in (State.CUTSCENE, State.CHAPTER_TITLE):
+            self._cinematic_seen = now
         if state is not State.MAP_OPEN:
             self._map_since = None
         if state is not State.UNKNOWN:
@@ -153,6 +202,38 @@ class Policy:
             self._idle_since = None
         if state is not State.JIGSAW:
             self._jigsaw_since = None
+        if state is not State.LOGIN_ENTER:
+            self._login_taps = 0
+        if state is not State.POPUP_QUICKUSE:
+            self._quickuse_taps = 0
+        if state is not State.CHOICE_REQUIRED:
+            self._fate_taps = 0
+        if state is not State.USE_MORE:
+            self._use_more_taps = 0
+        if state not in (State.GEM_PAGE, State.GEM_PICKER):
+            self._gem.leave()
+        if state is not State.ENHANCE_EFFECT:
+            self._effect_taps = 0
+        if state not in (State.ENHANCE_PAGE, State.ENHANCE_EFFECT):
+            self._enh.leave()
+        if state is not State.BOUNTY_PAGE:
+            self._bounty_taps = 0
+        if state is not State.BOUNTY_DIALOG:
+            self._bounty_cancels = 0
+        if state is not State.STRONG_POPUP:
+            self._strong_popup_taps = 0
+        if state is not State.QI_PAGE:
+            self._qi_visit = 0
+            self._qi_phase = 0
+        if state is not State.REPUTATION_PAGE:
+            self._rep_taps.clear()
+            self._rep_goto_taps = 0
+        if state is not State.MOUNT_CHOICE:
+            self._mount_cycles = 0
+            self._mount_step = 0
+        if state not in _CREATE_PAGES:
+            self._create_taps.clear()
+            self._create_no_button_since = None
         if state is not State.BOT_PAGE:
             self._bot_taps = 0
         if state not in (State.SKILLS_PAGE, State.GUIDE_HINT):
@@ -182,6 +263,7 @@ class Policy:
             self._go_taps.clear()
             self._challenge_taps = 0
             self._dungeon_exhausted = False
+            self._event_rows_taps = 0
             return self._on_reward_dialog(snap, now)
         if state is State.OFFLINE_REWARD:
             return self._on_offline_reward(snap, now)
@@ -203,6 +285,22 @@ class Policy:
             return [Tap(*self._cfg.point("boss_result_exit"), label="boss_result_exit"), Wait(2.0)]
         if state is State.BOSS_PAGE:
             return self._on_boss_page(snap, now)
+        if state in _CREATE_PAGES:
+            return self._on_char_create(state, snap, now)
+        if state is State.LOGIN_ENTER:
+            # The enter-game point is a remembered coordinate; if the screen never leaves the
+            # login state (e.g. a dialog in another language covers it) stop instead of looping.
+            if self._login_taps >= self._cfg.login_max_taps:
+                return [Capture("login_stuck"),
+                        Halt(f"the login screen stayed after {self._cfg.login_max_taps} enter-game "
+                             "taps: look at the capture (a dialog or another language?)")]
+            self._login_taps += 1
+        if state is State.POPUP_QUICKUSE:
+            use = snap.matches.get("quickuse_use_button")
+            if (use is not None and self._cfg.quickuse_use
+                    and self._quickuse_taps < self._cfg.quickuse_use_max):
+                self._quickuse_taps += 1
+                return [Tap(use.x, use.y, label="quickuse_use"), Wait(1.5)]
         if state in _DISMISS:
             button, wait = _DISMISS[state]
             return [Tap(*self._cfg.point(button), label=button), Wait(wait)]
@@ -213,6 +311,13 @@ class Policy:
         if state is State.DEAD:
             return self._on_dead(now, new_death=prev is not State.DEAD)
         if state is State.CHOICE_REQUIRED:
+            # the game asks "ยืนยัน?" after the fate button: confirm it (same tap cap)
+            fate = (snap.matches.get("faction_confirm_button")
+                    or snap.matches.get("faction_fate_button"))
+            if (fate is not None and self._cfg.faction_fate
+                    and self._fate_taps < self._cfg.faction_fate_max):
+                self._fate_taps += 1
+                return [Tap(fate.x, fate.y, label="faction_fate"), Wait(3.0)]
             # Permanent in-game choices (faction etc.) are the user's call, never the bot's.
             return [Capture("choice_required"),
                     Halt("a permanent choice screen is open: choose by hand, then restart the bot")]
@@ -234,11 +339,32 @@ class Policy:
                         Halt("a jigsaw puzzle stayed open: solve it by hand, then restart the bot")]
             return [Wait(5.0)]
         if state is State.TAP_TO_CONTINUE:
+            hint = snap.matches.get("tap_close_blank_text")  # the game names the empty area
+            if hint is not None:
+                return [Tap(hint.x, hint.y, label="tap_close_blank"), Wait(1.5)]
             return [Tap(*self._cfg.point("tap_continue"), label="tap_continue"), Wait(1.5)]
         if state is State.SKILLS_PAGE:
             return self._on_skills_page(snap)
         if state is State.BOT_PAGE:
             return self._on_bot_page(snap, now)
+        if state is State.REPUTATION_PAGE:
+            return self._on_reputation(snap, now)
+        if state is State.GEM_PAGE:
+            return self._gem.on_page(snap) if self._quest_mode else [Back(), Wait(1.5)]
+        if state is State.GEM_PICKER:
+            return self._gem.on_picker(snap) if self._quest_mode else [Back(), Wait(1.5)]
+        if state is State.ENHANCE_EFFECT:
+            return self._on_enhance_effect(snap)
+        if state is State.ENHANCE_PAGE:
+            return self._enh.on_page(snap) if self._quest_mode else [Back(), Wait(1.5)]
+        if state is State.BOUNTY_PAGE:
+            return self._on_bounty_page(snap)
+        if state is State.BOUNTY_DIALOG:
+            return self._on_bounty_dialog(snap)
+        if state is State.STRONG_POPUP:
+            return self._on_strong_popup(snap)
+        if state is State.QI_PAGE:
+            return self._on_qi_page(snap, now)
         if state is State.MENU_SCREEN:
             # Menus open on their own after rewards. Closing is the safe default; the bot never
             # taps inside (no accidental buying/equipping). Auto-equip is a separate decision.
@@ -248,16 +374,22 @@ class Policy:
                 return self._on_event_go(snap, now)
             return self._close_event_popup(snap)
         if state is State.MOUNT_CHOICE:
-            # Trial mount (30 min), not permanent: use the button the game offers for this.
-            m = snap.matches.get("mount_choice_button")
-            x, y = (m.x, m.y) if m else self._cfg.point("mount_choice")
-            return [Tap(x, y, label="mount_choice"), Wait(3.0)]
+            return self._on_mount_choice(snap)
+        if state is State.USE_MORE:
+            ok = snap.matches.get("faction_confirm_button")
+            if ok is None:
+                return []
+            if self._use_more_taps >= self._cfg.use_more_max:
+                return [Capture("use_more_stuck"),
+                        Halt("the use-more dialog stayed after its confirm taps: look at the capture")]
+            self._use_more_taps += 1
+            return [Tap(ok.x, ok.y, label="use_more_confirm"), Wait(1.5)]
         if state is State.QUEST_DETAIL:
             return self._on_quest_detail(snap)
         if state is State.BOSS_PROMPT:
             return self._on_boss_prompt(snap)
         if state is State.FARMING:
-            return self._on_farming(now)
+            return self._on_farming(now, snap)
         if state is State.MAP_OPEN:
             return self._on_map_open(now)
         if state is State.UNKNOWN:
@@ -311,6 +443,13 @@ class Policy:
         self._idle_since = now  # wait a full period before the next tap
         return True
 
+    @staticmethod
+    def _game_moved_on(snap: Snapshot) -> bool:
+        if snap.state not in (State.FARMING, State.GUIDE_HINT, State.UNKNOWN, State.AUTO_MODE):
+            return True
+        exp = snap.exp.exp_per_min if snap.exp is not None else None
+        return exp is not None and exp > 0
+
     def _on_guide_hint(self, snap: Snapshot, now: float) -> list[Action]:
         """Quest mode follows the game's own tutorial pointer ("แตะวิชายุทธ์", ...)."""
         if not self._quest_mode:
@@ -343,7 +482,7 @@ class Policy:
         return self._on_farming(now)
 
     # offsets from a red dot to the centre of what it marks (measured on the real page, 1600x900)
-    _SKILLS_STEPS = (("red_dot_tab", -60, 21), ("red_dot_slot", -44, 44),
+    _SKILLS_STEPS = (("red_dot_tab_2", -60, 21), ("red_dot_tab", -60, 21), ("red_dot_slot", -44, 44),
                      ("skill_train_button", 0, 0))
     _SKILLS_TRIES = 2        # presses of one target per visit of the page
     _SKILLS_TOTAL_MAX = 30   # presses over the whole run: the quest is one-off, more means a loop
@@ -353,9 +492,11 @@ class Policy:
         can be trained -> "ฝึกปรือ"; nothing left to press -> Back. Every tap is placed from a
         dot/template matched in this frame; a target that keeps being pressed without the page
         changing stops the bot (no endless loop)."""
-        if not self._quest_mode:
+        if not self._quest_mode or not self._cfg.task_on("skills"):
             return [Back(), Wait(1.5)]
         for name, dx, dy in self._SKILLS_STEPS:
+            if name == "red_dot_tab" and "red_dot_tab_2" in snap.matches:
+                continue  # both tabs have a dot: the left one is already selected, the quest wants the right
             m = snap.matches.get(name)
             # a tab keeps its red dot after it is pressed: each target gets two tries per visit,
             # then the next step is taken (never starve the later steps)
@@ -382,7 +523,7 @@ class Policy:
         close = snap.matches.get("bot_page_close")
         close_action = ([Tap(close.x, close.y, label="bot_page_close"), Wait(1.5)] if close
                         else [Back(), Wait(1.5)])
-        if self._cfg.mode not in ("level", "quest"):
+        if not self._cfg.task_on("bot_page"):
             return close_action
         tag = snap.matches.get("green_tag")
         if tag is None or self._bot_taps >= self._BOT_TRIES:
@@ -420,7 +561,18 @@ class Policy:
         window = self._cfg.event_go_window_s
         self._go_taps = [t for t in self._go_taps if now - t < window]
         self._go_taps.append(now)
-        if self._dungeon_exhausted or len(self._go_taps) > self._cfg.event_go_max:
+        if self._dungeon_exhausted:
+            # The dungeon row is gone; the popup lists other level-up activities (bounty board, guide
+            # quests, side quests), 150 px apart. Press their "ไป" in turn; only a few full rounds
+            # of that without the popup ever going away end in a halt.
+            n = self._event_rows_taps
+            if n >= self._cfg.event_rows_max:
+                return [Capture("level_gate_stuck"),
+                        Halt("level gate: every level-up activity was tried "
+                             f"{self._cfg.event_rows_max} times: farm by hand")]
+            self._event_rows_taps += 1
+            return [Tap(m.x, m.y + EVENT_ROW_PITCH * (n % EVENT_ROWS), label="event_go_row"), Wait(2.5)]
+        if len(self._go_taps) > self._cfg.event_go_max:
             return [Capture("level_gate_stuck"),
                     Halt("level gate: EXP dungeon used up / popup loops — farm by hand")]
         return [Tap(m.x, m.y, label="event_go"), Wait(2.0)]
@@ -584,6 +736,33 @@ class Policy:
                          "check the screen by hand")]
         return []
 
+    def _on_char_create(self, state: State, snap: Snapshot, now: float) -> list[Action]:
+        """Character creation (English UI): accept what the game preselected (its REC class, the
+        gender and the random name) and press the page's own button where its template matched:
+        never a remembered point (the "Next Step" button moves between pages), never Cancel."""
+        cfg = self._cfg
+        if not cfg.char_create_auto:
+            return [Capture("char_create_manual"),
+                    Halt("a character-creation page is open and char_create_auto is off: "
+                         "create the character by hand, then restart the bot")]
+        btn = snap.matches.get(_CREATE_PAGES[state])
+        if btn is None:
+            if self._create_no_button_since is None:
+                self._create_no_button_since = now
+            if now - self._create_no_button_since > cfg.char_create_no_button_s:
+                return [Capture("char_create_no_button"),
+                        Halt("a character-creation page is open but its button was not found: "
+                             "check the screen by hand")]
+            return []
+        self._create_no_button_since = None
+        taps_here = self._create_taps.get(state, 0)
+        if taps_here >= cfg.char_create_max_taps:
+            return [Capture("char_create_stuck"),
+                    Halt(f"a character-creation page stayed after {taps_here} taps: "
+                         "check the screen by hand (name taken? a dialog?)")]
+        self._create_taps[state] = taps_here + 1
+        return [Tap(btn.x, btn.y, label="char_create_next"), Wait(3.0)]
+
     def _on_equip_offer(self, snap: Snapshot, now: float) -> list[Action]:
         """D26: tap the game's own "ใส่อุปกรณ์ทันที" where its template matched (never a
         remembered point, never the bag); loops are cut by closing the popup with its X."""
@@ -686,7 +865,7 @@ class Policy:
         self._promo_closes.append((now, name, m.x, m.y))
         return out + [Tap(m.x, m.y, label="promo_close"), Wait(cfg.promo_close_wait_s)]
 
-    def _on_farming(self, now: float) -> list[Action]:
+    def _on_farming(self, now: float, snap: Snapshot | None = None) -> list[Action]:
         if not self._quest_mode:
             return []
         if self._dungeon_window_active(now):
@@ -696,8 +875,87 @@ class Policy:
         last = self._last_quest_tap
         if last is not None and now - last < self._cfg.quest_tap_interval_s:
             return []
+        sb = snap.matches.get("strong_button_label") if snap is not None else None
+        if (sb is not None and self._cfg.task_on("qi_upgrade") and self._strong_total < self._cfg.strong_total_max
+                and (self._strong_last is None or now - self._strong_last >= self._cfg.strong_interval_s)):
+            # D51: the "แข็งแกร่ง" button shows a red dot (detector checked) -> open its popup
+            self._strong_last = now
+            self._strong_total += 1
+            return [Tap(sb.x, sb.y - 30, label="strong_button"), Wait(2.0)]
+        if now < self._farm_until:
+            return []  # D57: the game is hunting for the promotion condition: no quest taps meanwhile
         self._last_quest_tap = now
+        chk = snap.matches.get("quest_done_check") if snap is not None else None
+        if chk is None or not self._cfg.task_on("side_quests"):
+            self._quest_check_taps = 0
+        elif self._quest_check_taps < self._cfg.quest_check_max:
+            # D50: a green check on a quest row = claimable; tap that row (x of the panel, y of the match)
+            self._quest_check_taps += 1
+            return [Tap(self._cfg.point("quest_panel")[0], chk.y, label="quest_check"), Wait(2.0)]
+        for cat in CATEGORIES:
+            cm = snap.matches.get(cat.template) if snap is not None else None
+            if cm is None:
+                self._cat_taps[cat.name] = 0
+            elif not self._cfg.task_on(cat.task):
+                self.category_skipped[cat.name] = self.category_skipped.get(cat.name, 0) + 1
+            elif self._cat_taps.get(cat.name, 0) < self._cfg.quest_check_max:
+                self._cat_taps[cat.name] = self._cat_taps.get(cat.name, 0) + 1
+                return [Tap(self._cfg.point("quest_panel")[0], cm.y, label=f"quest_cat_{cat.name}"), Wait(2.0)]
         return [Tap(*self._cfg.point("quest_panel"), label="quest_panel"), Wait(2.0)]
+
+    _BOUNTY_TAPS = 3    # "รับ"/"ไป" presses per visit of the board
+    _BOUNTY_CANCELS = 3  # "ยกเลิก" presses in a row on the leave prompt
+
+    def _on_bounty_page(self, snap: Snapshot) -> list[Action]:
+        """D54: the "ประกาศจับ" board (side quest "นำ-ประกาศจับ"): quest mode accepts one bounty with
+        the matched "รับ", then leaves with Back (the leave prompt is handled next)."""
+        go = snap.matches.get("bounty_go_button")
+        btn = snap.matches.get("bounty_accept_button")
+        if self._quest_mode and self._bounty_taps < self._BOUNTY_TAPS:
+            # an accepted bounty shows a green "ไป": press it (the user: accept, then go)
+            if go is not None:
+                self._bounty_taps += 1
+                return [Tap(go.x, go.y, label="bounty_go"), Wait(3.0)]
+            if btn is not None:
+                self._bounty_taps += 1
+                return [Tap(btn.x, btn.y, label="bounty_accept"), Wait(2.0)]
+        return [Back(), Wait(1.5)]
+
+    def _on_bounty_dialog(self, snap: Snapshot) -> list[Action]:
+        btn = snap.matches.get("bounty_cancel_button")
+        if btn is None or self._bounty_cancels >= self._BOUNTY_CANCELS:
+            return [Capture("bounty_dialog_stuck"),
+                    Halt("the bounty leave prompt stayed open: look at the capture")]
+        self._bounty_cancels += 1
+        return [Tap(btn.x, btn.y, label="bounty_cancel"), Wait(2.0)]
+
+    def _on_strong_popup(self, snap: Snapshot) -> list[Action]:
+        row = snap.matches.get("strong_upgrade_row")
+        if (not self._cfg.task_on("qi_upgrade") or row is None
+                or self._strong_popup_taps >= self._cfg.strong_popup_max):
+            return [Back(), Wait(1.5)]
+        self._strong_popup_taps += 1
+        return [Tap(row.x, row.y, label="strong_upgrade_row"), Wait(2.5)]
+
+    def _on_qi_page(self, snap: Snapshot, now: float) -> list[Action]:
+        """D51: upgrade the red-dotted slots in rotation (select slot, press "อัปเกรด" once, next
+        slot) until the button's red dot is gone (points 0/1). Taps come from this frame's dots."""
+        btn = snap.matches.get("qi_upgrade_button")
+        if not self._cfg.task_on("qi_upgrade") or btn is None or "qi_upgrade_dot" not in snap.matches:
+            return [Back(), Wait(1.5)]
+        if self._qi_visit >= self._cfg.qi_visit_max or self._qi_total >= self._cfg.qi_total_max:
+            return [Capture("qi_page_stuck"), Back(), Wait(1.5)]
+        slots = [snap.matches[k] for k in sorted((k for k in snap.matches if k.startswith("qi_slot_")),
+                                                  key=lambda k: int(k[8:]))]
+        if self._qi_phase == 0 and slots:
+            m = slots[self._qi_idx % len(slots)]
+            self._qi_phase = 1
+            return [Tap(m.x - 44, m.y + 43, label="qi_slot"), Wait(1.2)]
+        self._qi_phase = 0
+        self._qi_idx += 1
+        self._qi_visit += 1
+        self._qi_total += 1
+        return [Tap(btn.x, btn.y, label="qi_upgrade"), Wait(1.2)]
 
     def _on_quest_detail(self, snap: Snapshot) -> list[Action]:
         if not self._quest_mode:
@@ -708,7 +966,7 @@ class Policy:
         return [Tap(x, y, label="quest_follow"), Wait(3.0)]
 
     def _on_boss_prompt(self, snap: Snapshot) -> list[Action]:
-        if not self._quest_mode:
+        if not self._cfg.task_on("boss_challenge"):
             return [Tap(*self._cfg.point("boss_cancel"), label="boss_cancel"), Wait(1.0)]
         # Known limitation: no "recommended DEF vs ours" check yet (needs digit reading);
         # the death-loop halt is the safety net.
@@ -736,6 +994,89 @@ class Policy:
             return [Tap(*self._cfg.point("map_close"), label="map_close"), Wait(1.0)]
         return []
 
+    _REP_BUTTONS = ("rep_ready_button", "rep_claim_button", "rep_promote_button")
+
+    def _on_enhance_effect(self, snap: Snapshot) -> list[Action]:
+        """The game's "เอฟเฟกต์ใหม่" popup: press its own "ยืนยัน" (capped, then Back)."""
+        self._effect_taps += 1
+        m = snap.matches.get("enh_effect_confirm")
+        if m is None or self._effect_taps > 4:
+            return [Back(), Wait(1.5)]
+        return [Tap(m.x, m.y, label="enh_effect_confirm"), Wait(1.5)]
+
+    def _rep_goto_rows(self):
+        """(row template, task switch, tap label, cooldown s): the game's own "ไป" does the work."""
+        return (("rep_goto_gem_row", "socket_gem", "rep_goto_gem", 0.0),
+                ("rep_goto_farm_row", "level_farm", "rep_goto_farm", self._cfg.rep_farm_cooldown_s),
+                ("rep_goto_farm_row2", "level_farm", "rep_goto_farm", self._cfg.rep_farm_cooldown_s))
+
+    def _on_reputation(self, snap: Snapshot, now: float) -> list[Action]:
+        """"ชื่อเสียง" page (user's description, 2026-12-04): only the buttons the game offers in
+        this very frame are pressed, in the order ready ("เสร็จสิ้น", orange with a red dot; the
+        green "เสร็จสิ้นแล้ว" is not matched) -> claim ("รับ") -> promote ("เลื่อนขั้น"). The
+        condition rows are never tapped. Each button is capped per visit and in total."""
+        if not self._quest_mode or not self._cfg.task_on("reputation"):
+            return [Back(), Wait(1.5)]
+        cfg = self._cfg
+        goto = snap.matches.get("rep_goto_button")
+        blocked = False
+        if goto is not None:
+            # D57: a promotion condition is still open ("ไป"). Only a known category row is followed;
+            # promote is NOT pressed meanwhile (the game would just refuse, and the cap would halt us).
+            blocked = True
+            for row_name, task, label, cooldown in self._rep_goto_rows():
+                row = snap.matches.get(row_name)
+                if row is None or abs(goto.y - row.y) >= 35 or not cfg.task_on(task):
+                    continue
+                last = self._rep_goto_last.get("farm" if label == "rep_goto_farm" else row_name)
+                if cooldown and last is not None and now - last < cooldown:
+                    break  # the game is already working on it (hunting): leave the page
+                if self._rep_goto_taps >= cfg.reputation_taps_per_visit:
+                    break
+                if self._rep_total >= cfg.reputation_total_max:
+                    return [Capture("reputation_goto_loop"),
+                            Halt(f"the promotion condition '{task}' did not complete after "
+                                 f"{cfg.reputation_total_max} presses: look at the capture")]
+                self._rep_goto_taps += 1
+                self._rep_total += 1
+                self._rep_goto_last["farm" if label == "rep_goto_farm" else row_name] = now
+                if cooldown:
+                    self._farm_until = now + cooldown
+                return [Tap(goto.x, goto.y, label=label), Wait(2.5)]
+        for name in self._REP_BUTTONS:
+            if blocked and name == "rep_promote_button":
+                continue
+            m = snap.matches.get(name)
+            if m is None or self._rep_taps.get(name, 0) >= cfg.reputation_taps_per_visit:
+                continue
+            if self._rep_total >= cfg.reputation_total_max:
+                return [Capture("reputation_stuck"),
+                        Halt("the reputation page keeps coming back after "
+                             f"{cfg.reputation_total_max} presses: look at the capture")]
+            self._rep_taps[name] = self._rep_taps.get(name, 0) + 1
+            self._rep_total += 1
+            return [Tap(m.x, m.y, label=name), Wait(2.0)]
+        return [Back(), Wait(1.5)]
+
+    def _on_mount_choice(self, snap: Snapshot) -> list[Action]:
+        """Free 30-min trial mount. The "choose" button alone did nothing on the box phones (477 s
+        stuck), so an animal is tapped first (the left one: the mount is a free trial either
+        way), then the game's own button; capped so a screen that never leaves ends in a halt."""
+        if self._mount_cycles >= self._cfg.mount_choice_max:
+            return [Capture("mount_stuck"),
+                    Halt("the mount choice screen stayed after the animal + choose taps: "
+                         "look at the capture")]
+        animal = snap.matches.get("mount_animal_rooster")
+        if self._mount_step == 0 and animal is not None:
+            self._mount_step = 1
+            # the animal stands ~240 px above its name plate; derived from the matched label
+            return [Tap(animal.x, animal.y - MOUNT_ANIMAL_DY, label="mount_animal"), Wait(1.5)]
+        self._mount_step = 0
+        self._mount_cycles += 1
+        m = snap.matches.get("mount_choice_button")
+        x, y = (m.x, m.y) if m else self._cfg.point("mount_choice")
+        return [Tap(x, y, label="mount_choice"), Wait(3.0)]
+
     def _on_unknown(self, now: float) -> list[Action]:
         recent_promo = (self._last_promo is not None
                         and now - self._last_promo < self._cfg.promo_unknown_grace_s)
@@ -751,6 +1092,8 @@ class Policy:
         if self._unknown_since is None:
             self._unknown_since = now
             self._backed_out = False
+            self._unknown_cinematic = (self._cinematic_seen is not None
+                                       and now - self._cinematic_seen <= 20.0)
             last = self._last_unknown_capture
             if last is None or now - last >= UNKNOWN_CAPTURE_COOLDOWN_S:
                 self._last_unknown_capture = now
@@ -760,7 +1103,9 @@ class Policy:
         if self._cfg.on_unknown == "halt":
             # Something new: stop, keep a picture and let a human look. Pressing Back at random
             # can open the quit dialog or leave the quest half-done.
-            if elapsed >= self._cfg.unknown_halt_s:
+            limit = (max(self._cfg.unknown_halt_s, self._cfg.cutscene_unknown_halt_s)
+                     if self._unknown_cinematic else self._cfg.unknown_halt_s)
+            if elapsed >= limit:
                 return [Capture("unknown_halt"),
                         Halt("an unrecognised screen stayed open: look at captures/ and add it")]
             return []

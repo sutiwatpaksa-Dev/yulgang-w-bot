@@ -28,7 +28,7 @@ from bot.states.types import Capture, State, is_in_game
 log = logging.getLogger("bot.notify")
 
 KINDS = ("halt", "driver_failure", "stopped", "disconnected", "maintenance", "back_online",
-         "stalled", "no_progress", "purchase_cue")
+         "stalled", "no_progress", "state_stuck", "purchase_cue")
 # always sent, whatever the toggles say
 ALWAYS = frozenset({"halt", "driver_failure", "stopped"})
 # never rate limited
@@ -61,6 +61,7 @@ _TEXT = {
     "back_online": "Back online",
     "stalled": "EXP per minute is 0 (seconds below)",
     "no_progress": "No farming progress (seconds below)",
+    "state_stuck": "Stuck on the same screen (seconds below)",
     "purchase_cue": "A real-money purchase page was seen (not touched)",
 }
 
@@ -106,6 +107,9 @@ class EventDeriver:
         self._stall_sent = False
         self._progress_at: float | None = None
         self._no_progress_sent = False
+        self._dwell_state: State | None = None
+        self._dwell_since = 0.0
+        self._dwell_sent = False
 
     @property
     def offline(self) -> bool:
@@ -154,6 +158,17 @@ class EventDeriver:
             self._no_progress_sent = True
             out.append(Event("no_progress", n=int(now - self._progress_at), state=state.name))
 
+        # P1: the same screen for too long (POPUP_QUICKUSE, MOUNT_CHOICE, UNKNOWN, LOADING ...).
+        # States that are meant to last (farming, dungeon, boss) never count; neither does an
+        # offline episode (it has its own alerts).
+        if state is not self._dwell_state:
+            self._dwell_state, self._dwell_since, self._dwell_sent = state, now, False
+        elif (cfg.notify_state_stuck_s > 0 and not self._dwell_sent
+              and state not in PROGRESS_STATES and self._offline_since is None
+              and now - self._dwell_since >= cfg.notify_state_stuck_s):
+            self._dwell_sent = True
+            out.append(Event("state_stuck", n=int(now - self._dwell_since), state=state.name))
+
         if any(isinstance(a, Capture) and a.reason == PURCHASE_CAPTURE for a in result.actions):
             out.append(Event("purchase_cue", state=state.name))
         return out
@@ -185,6 +200,19 @@ class StatusFile:
     """logs/status.json: written tmp-then-replace every `interval` s, on every alert and at exit."""
     name = "status"
     threaded = False
+    # D52: tap label -> optional task, so the panel can show what each task really pressed
+    TASK_LABELS = {
+        "quest_check": "side_quests", "quest_cat_exp_dungeon": "exp_dungeon", "quest_cat_socket_gem": "socket_gem",
+        "rep_goto_gem": "socket_gem", "rep_goto_farm": "level_farm", "gem_scroll": "socket_gem", "enh_scroll": "enhance", "gem_row": "socket_gem", "gem_plus": "socket_gem", "gem_pick": "socket_gem", "gem_fuse": "socket_gem",
+        "enh_row": "enhance", "enh_effect_confirm": "enhance", "enh_press": "enhance",
+        "strong_button": "qi_upgrade", "strong_upgrade_row": "qi_upgrade",
+        "qi_slot": "qi_upgrade", "qi_upgrade": "qi_upgrade",
+        "rep_ready_button": "reputation", "rep_claim_button": "reputation",
+        "rep_promote_button": "reputation",
+        "red_dot_tab": "skills", "red_dot_tab_2": "skills", "red_dot_slot": "skills",
+        "skill_train_button": "skills",
+        "bot_go_now": "bot_page", "bounty_accept": "bounty", "bounty_go": "bounty", "boss_accept": "boss_challenge",
+    }
 
     def __init__(self, path: str | Path, clock: Callable[[], float],
                  wall: Callable[[], float] = time.time, interval: float = 10.0,
@@ -195,11 +223,13 @@ class StatusFile:
         self._start = clock()
         self._next: float | None = None
         self._state: str | None = None
+        self._level: int | None = None
         self._online = True
         self._exp: int | None = None
         self._last_alert: dict | None = None
         self._exit: int | None = None
         self._failed = False
+        self._tasks: dict[str, dict] = {}
 
     def set_counters(self, counters: Callable[[], dict]) -> None:
         self._counters = counters
@@ -209,6 +239,14 @@ class StatusFile:
         self._state = snap.state.name
         self._online = online
         self._exp = snap.exp.exp_per_min if snap.exp is not None else None
+        for a in getattr(result, "actions", ()) or ():
+            task = self.TASK_LABELS.get(getattr(a, "label", None))
+            if task is not None:
+                t = self._tasks.setdefault(task, {"taps": 0, "last": None})
+                t["taps"] += 1
+                t["last"] = self._stamp()
+        if snap.level is not None:  # keep the last confident reading (the badge is hidden by dialogs)
+            self._level = snap.level
 
     def maybe_write(self) -> None:
         now = self._clock()
@@ -231,7 +269,7 @@ class StatusFile:
         try:
             data = {"updated_at": self._stamp(), "state": self._state, "online": self._online,
                     "last_alert": self._last_alert, "counters": dict(self._counters()),
-                    "exp_per_min": self._exp, "run_s": int(self._clock() - self._start),
+                    "exp_per_min": self._exp, "level": self._level, "tasks": self._tasks, "run_s": int(self._clock() - self._start),
                     "exit": self._exit}
             tmp = self._path.with_name(self._path.name + ".tmp")
             tmp.write_text(json.dumps(data), encoding="utf-8")

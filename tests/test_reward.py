@@ -35,7 +35,7 @@ LABEL, CLAIM = "offline_reward_label", "offline_claim_button"
 DIALOG_X = "promo_close_dialog"
 NAMES = (CLOSE, CONFIRM, LABEL, CLAIM)
 # template -> the only frames showing it
-HITS = {CLOSE: {"dungeon_result1"}, CONFIRM: {"reward_result2", "dungeon_result_pet1"},
+HITS = {CLOSE: {"dungeon_result1"}, CONFIRM: {"reward_result2", "dungeon_result_pet1", "th_stall_needs_card1", "th_stall_needs_card2"},
         LABEL: {"offline_reward1"}, CLAIM: {"offline_reward1"}}
 USE_XY = (1233, 655)  # the stacked quick-use popup's "ใช้"
 
@@ -514,7 +514,8 @@ def test_in_and_out_of_game_states_partition_the_enum():
     assert set(OUT_OF_GAME_STATES) == {
         State.NOT_RUNNING, State.ANNOUNCEMENT, State.LOGIN_ENTER, State.CHAR_SELECT,
         State.LOADING, State.DISCONNECTED, State.LOAD_FAILED, State.QUIT_CONFIRM,
-        State.POPUP_QUICKUSE, State.PROMO_WINDOW, State.CHALLENGE, State.STALLED, State.UNKNOWN}
+        State.POPUP_QUICKUSE, State.USE_MORE, State.PROMO_WINDOW, State.CHALLENGE, State.STALLED,
+        State.UNKNOWN, State.CHAR_CREATE, State.CHAR_CUSTOMIZE, State.CHAR_NAME}
     for s in (State.OFFLINE_REWARD, State.CUTSCENE, State.DUNGEON_RESULT, State.FARMING,
               State.AUTO_MODE):
         assert is_in_game(s), s

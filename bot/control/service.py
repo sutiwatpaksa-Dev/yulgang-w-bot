@@ -15,7 +15,7 @@ from collections import deque
 from datetime import datetime
 from typing import Callable
 
-from bot.config import ConfigError
+from bot.config import TASKS, ConfigError, default_tasks
 from bot.control import files
 from bot.fleet.errors import FleetConfigError, FleetError
 
@@ -57,6 +57,11 @@ def preflight(i, cmd: dict, view: dict) -> str | None:
             return "bad_mode"
         if live_restart and mode != view["current_mode"].get(i):
             return "busy"  # the mode can only change while the bot is stopped
+    tasks = cmd.get("tasks")
+    if tasks is not None:
+        if (not isinstance(tasks, dict) or live_restart
+                or any(k not in TASKS or not isinstance(v, bool) for k, v in tasks.items())):
+            return "bad_tasks"  # unknown name / not a bool / changing it needs a stopped bot
     emus = view.get("emulators")
     if emus is not None and not emus.get(i, False):
         return "emulator_not_running"
@@ -138,7 +143,7 @@ class ControlService:
                 if reason is not None:
                     return False, reason
                 self._pending.add(i)
-            self._queue.append({"action": action, "index": i, "mode": cmd.get("mode"),
+            self._queue.append({"action": action, "index": i, "mode": cmd.get("mode"), "tasks": cmd.get("tasks"),
                                 "confirm_main": cmd.get("confirm_main") is True})
         return True, None
 
@@ -185,7 +190,10 @@ class ControlService:
         try:
             if action == "start":
                 self._notes.pop(i, None)
-                self._orch.request_start(i, cmd["mode"])
+                if cmd.get("tasks") is None:
+                    self._orch.request_start(i, cmd["mode"])
+                else:
+                    self._orch.request_start(i, cmd["mode"], cmd["tasks"])
             elif action == "stop":
                 self._orch.request_stop_instance(i)
             elif action == "restart":
@@ -303,6 +311,10 @@ class ControlService:
                 "last_alert": r["last_alert"], "exp_per_min": r["exp_per_min"],
                 "uptime_s": r["uptime_s"],
                 "game_state": st.get("state") if isinstance(st.get("state"), str) else None,
+                "level": (st.get("level") if isinstance(st.get("level"), int)
+                          and not isinstance(st.get("level"), bool) else None),
+                "task_names": list(TASKS), "task_defaults": {m: default_tasks(m) for m in spec.modes},
+                "tasks_used": st.get("tasks") if isinstance(st.get("tasks"), dict) else {},
                 "online": st.get("online") if isinstance(st.get("online"), bool) else None,
                 "emulator": (bool(self._emus.get(i, False)) if self._emus is not None else None),
                 "note": self._notes.get(i), "can": can,

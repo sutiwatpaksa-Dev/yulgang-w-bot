@@ -9,7 +9,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from bot.states.types import Action, Back, Capture, Halt, StartApp, StopApp, Tap, Wait
+from bot.states.types import Action, Back, Capture, Halt, StartApp, StopApp, Swipe, Tap, Wait
 
 KEYCODE_BACK = 4
 
@@ -34,6 +34,8 @@ class Executor:
                 return None  # stop requested: don't run what is left (e.g. StartApp after a Wait)
             if isinstance(action, Tap):
                 self._driver.tap(action.x, action.y)
+            elif isinstance(action, Swipe):
+                self._driver.swipe(action.x1, action.y1, action.x2, action.y2, action.duration_ms)
             elif isinstance(action, Back):
                 self._driver.key_event(KEYCODE_BACK)
             elif isinstance(action, StartApp):

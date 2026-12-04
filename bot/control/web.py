@@ -214,6 +214,8 @@ class _Handler(BaseHTTPRequestHandler):
         if r.index is not None:
             cmd.update(index=r.index, mode=body.get("mode"),
                        confirm_main=body.get("confirm_main") is True)
+            if "tasks" in body:
+                cmd["tasks"] = body["tasks"]  # D52: validated by preflight (names + bools)
         ok, reason = srv.service.submit(cmd)
         self._audit("accepted" if ok else "refused", None if ok else reason, r, body)
         if ok:

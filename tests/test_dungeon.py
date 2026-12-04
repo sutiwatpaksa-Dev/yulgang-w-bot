@@ -243,7 +243,7 @@ def write(tmp_path, text):
 
 def test_dungeon_defaults(tmp_path):
     cfg = load_config(write(tmp_path, MINIMAL))
-    assert (cfg.dungeon_max_s, cfg.event_go_max) == (480.0, 3)
+    assert (cfg.dungeon_max_s, cfg.event_go_max) == (480.0, 10)
     assert (cfg.event_go_window_s, cfg.dungeon_challenge_max_taps) == (900.0, 2)
 
 

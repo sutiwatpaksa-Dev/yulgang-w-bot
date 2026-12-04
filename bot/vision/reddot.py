@@ -28,15 +28,38 @@ LIST_ZONE = (480, 236, 1000, 810)    # skill slots; the side tab (x < 250) and t
 
 
 def classify_skill_dots(dots: list[Match]) -> dict[str, Match]:
-    """Keep only the dots the skills-page script may follow: the tab's and the slot list's."""
+    """Keep only the dots the skills-page script may follow: the tab dots and the slot list's.
+    Two tab dots (the selected "วรยุทธ์" tab keeps its dot while "ซัพพอร์ต" has one too) are
+    reported as red_dot_tab (left) and red_dot_tab_2 (right): the quest wants the right one."""
+    tabs = sorted((m for m in dots if TAB_ZONE[0] <= m.x <= TAB_ZONE[2]
+                   and TAB_ZONE[1] <= m.y <= TAB_ZONE[3]), key=lambda m: m.x)
     out: dict[str, Match] = {}
+    if tabs:
+        out["red_dot_tab"] = tabs[0]
+        if len(tabs) > 1 and tabs[-1].x - tabs[0].x >= 80:
+            out["red_dot_tab_2"] = tabs[-1]
     for m in dots:
-        if (TAB_ZONE[0] <= m.x <= TAB_ZONE[2] and TAB_ZONE[1] <= m.y <= TAB_ZONE[3]
-                and "red_dot_tab" not in out):
-            out["red_dot_tab"] = m
-        elif (LIST_ZONE[0] <= m.x <= LIST_ZONE[2] and LIST_ZONE[1] <= m.y <= LIST_ZONE[3]
+        if (LIST_ZONE[0] <= m.x <= LIST_ZONE[2] and LIST_ZONE[1] <= m.y <= LIST_ZONE[3]
                 and "red_dot_slot" not in out):
             out["red_dot_slot"] = m
+    return out
+
+
+QI_SLOT_ZONE = (250, 190, 1000, 730)   # the "ปราณ" page's slot grid (dots sit on each slot's top-right)
+QI_BUTTON_ZONE = (1330, 730, 1450, 790)  # the "อัปเกรด" button's corner
+
+
+def classify_qi_dots(dots: list[Match]) -> dict[str, Match]:
+    """"ปราณ" page: qi_slot_0..n = slot dots (top-to-bottom, left-to-right), qi_upgrade_dot = the
+    upgrade button's dot (it vanishes when the points cannot pay the next upgrade)."""
+    out: dict[str, Match] = {}
+    i = 0
+    for m in dots:
+        if QI_BUTTON_ZONE[0] <= m.x <= QI_BUTTON_ZONE[2] and QI_BUTTON_ZONE[1] <= m.y <= QI_BUTTON_ZONE[3]:
+            out["qi_upgrade_dot"] = m
+        elif QI_SLOT_ZONE[0] <= m.x <= QI_SLOT_ZONE[2] and QI_SLOT_ZONE[1] <= m.y <= QI_SLOT_ZONE[3]:
+            out[f"qi_slot_{i}"] = m
+            i += 1
     return out
 
 

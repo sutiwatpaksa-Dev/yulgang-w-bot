@@ -20,13 +20,14 @@ $table = @{
     back_online    = @("Yulgang bot: back online", "The game is back online.")
     stalled        = @("Yulgang bot: no EXP", "EXP per minute has been 0 for a while.")
     no_progress    = @("Yulgang bot: no progress", "Not farming for a while.")
+    state_stuck    = @("Yulgang bot: stuck", "The same screen for a while.")
     purchase_cue   = @("Yulgang bot: purchase page", "A real-money purchase page was seen (not touched).")
 }
 $entry = $table[$Kind]
 if ($null -eq $entry) { $entry = @("Yulgang bot", "Bot alert.") }
 $title = $entry[0]
 $body = $entry[1]
-if (($N -ne "") -and ($Kind -in @("stalled", "no_progress", "back_online"))) {
+if (($N -ne "") -and ($Kind -in @("stalled", "no_progress", "state_stuck", "back_online"))) {
     $body = "$body ($([int]([int]$N / 60)) min)"
 }
 

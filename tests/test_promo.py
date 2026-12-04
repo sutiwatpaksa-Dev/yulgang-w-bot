@@ -63,6 +63,9 @@ UNCHANGED = {
     "q0": State.QUEST_DETAIL, "d1": State.POPUP_QUICKUSE,
 }
 UNCLAIMED = (State.UNKNOWN, State.FARMING, State.LOADING)
+# English-UI Settings dialog + "language change" Notice dialog (generic gold X, so PROMO_WINDOW): no promo state is
+# intended for it; it gets its own state when the language-switch step is built
+NOT_PROMO_TRUTH = {"en_lang_confirm1", "en_more_menu1", "en_settings_lang1"}
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +77,8 @@ def library():
 def frames():
     out = {}
     for p in FRAMES.glob("*.png"):
+        if p.stem in NOT_PROMO_TRUTH:
+            continue
         img = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
         if img is not None:
             out[p.stem] = img

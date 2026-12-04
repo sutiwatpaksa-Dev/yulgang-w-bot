@@ -13,8 +13,12 @@ class State(Enum):
     ANNOUNCEMENT = auto()   # "ประกาศ" box after launch
     LOGIN_ENTER = auto()    # login screen with the enter-game button
     CHAR_SELECT = auto()    # character-select screen
+    CHAR_CREATE = auto()    # "Create Character": class/gender page, the game preselects its REC pick
+    CHAR_CUSTOMIZE = auto()  # "Customize": body sliders page
+    CHAR_NAME = auto()      # "Enter Your Name" dialog (the game fills a random name)
     DEAD = auto()           # "ตัวเลือกคืนชีพ" dialog
     POPUP_QUICKUSE = auto()  # "ใช้ด่วน" popup
+    USE_MORE = auto()  # "ใช้เพิ่มเติม" quantity dialog opened by the quick-use "ใช้": press ยืนยัน
     MAP_OPEN = auto()       # world-map window
     CUTSCENE = auto()       # story scene with the skip button
     AUTO_MODE = auto()      # game's own "continuous mode" (dimmed screen + EXP/min): healthy
@@ -26,6 +30,15 @@ class State(Enum):
     TAP_TO_CONTINUE = auto()  # "แตะหน้าจอเพื่อดำเนินการต่อ" reward scene: tap anywhere
     MENU_SCREEN = auto()    # a full-screen menu (character, bag...) that opened by itself: Back
     BOT_PAGE = auto()       # the game's "บอท" page: press "ไปเดี๋ยวนี้" of the row tagged green "แนะนำ"
+    REPUTATION_PAGE = auto()  # "ชื่อเสียง" page: quest mode presses its ready buttons (ready / claim / promote)
+    BOUNTY_PAGE = auto()    # "ประกาศจับ" board: press the first "รับ", then Back
+    BOUNTY_DIALOG = auto()  # "ยังมีจำนวนครั้งเควสที่เหลือให้รับ" leave prompt: press ยกเลิก
+    STRONG_POPUP = auto()   # "แข็งแกร่ง" popup (active reward / upgrade skills / privilege): press the upgrade row
+    QI_PAGE = auto()        # "ปราณ" page: quest mode upgrades slots in rotation until the points run out
+    ENHANCE_PAGE = auto()   # "ตีบวก" page: quest mode enhances equipment in tiers (D56)
+    ENHANCE_EFFECT = auto() # "เอฟเฟกต์ใหม่" popup after a milestone enhance level: press its "ยืนยัน"
+    GEM_PAGE = auto()       # "อัญมณี" page: quest mode fills gem slots in tiers (D56)
+    GEM_PICKER = auto()     # gem list popup opened by the "+" box of the gem page
     SKILLS_PAGE = auto()    # "วรยุทธ์" page: quest mode follows the game's red dots (tab, slot, train)
     EVENT_POPUP = auto()    # promo/event banner drawn over the HUD (close with its X)
     QUIT_CONFIRM = auto()   # "ยืนยันออกจากเกมหรือไม่?": a Back press on the main screen opens it
@@ -55,7 +68,9 @@ class State(Enum):
 # unknown is "out of game". Every State is in exactly one of the two sets.
 OUT_OF_GAME_STATES = frozenset({
     State.NOT_RUNNING, State.ANNOUNCEMENT, State.LOGIN_ENTER, State.CHAR_SELECT, State.LOADING,
+    State.CHAR_CREATE, State.CHAR_CUSTOMIZE, State.CHAR_NAME,
     State.DISCONNECTED, State.LOAD_FAILED, State.QUIT_CONFIRM, State.POPUP_QUICKUSE,
+    State.USE_MORE,
     State.PROMO_WINDOW, State.CHALLENGE, State.STALLED, State.UNKNOWN,
 })
 IN_GAME_STATES = frozenset(set(State) - OUT_OF_GAME_STATES)
@@ -78,6 +93,10 @@ class Snapshot:
     # (recommended DEF, our DEF) of the boss page (D27): only read in BOSS_PAGE; a value is None
     # while unsure (needs two equal readings in a row); None as a whole = not on the boss page
     boss_def: tuple[int | None, int | None] | None = None
+    # character level read from the HUD badge (panel "Lv"); None = not read with confidence
+    level: int | None = None
+    # D56: rows of the equipment list on the enhance / gem pages (bot.vision.equip_list.EquipView)
+    equip: object | None = None
 
 
 # ---- actions: what the policy asks the executor to do --------------------------
@@ -86,6 +105,17 @@ class Snapshot:
 class Tap:
     x: int
     y: int
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class Swipe:
+    """Drag from (x1, y1) to (x2, y2): scrolls a list (D56 equipment list)."""
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+    duration_ms: int = 500
     label: str = ""
 
 
@@ -120,4 +150,4 @@ class Halt:
     reason: str
 
 
-Action = Tap | Back | StartApp | StopApp | Wait | Capture | Halt
+Action = Tap | Swipe | Back | StartApp | StopApp | Wait | Capture | Halt

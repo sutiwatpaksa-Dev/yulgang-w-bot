@@ -29,6 +29,8 @@ TRUTH = {
     # dungeon with the "(+100%)" bonus: 6-digit EXP; read by eye from the image: 145191 / 5979
     "dungeon_equip_variant1": (145191, 5979),
     "newacct_lv5_frogs1": (215, 13),
+    "th_quest_checks1": (192, 192), "th_strong_popup1": (302, 209), "th_strong_btn1": (226, 206),
+    "th_quest_gem_row1": (558, 498),
 }
 
 have_frames = pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not present locally")

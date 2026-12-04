@@ -25,6 +25,7 @@
     busy: 'ตอนนี้ทำไม่ได้ (กำลังทำงาน/รอคิว/เปลี่ยนโหมดได้เฉพาะตอนหยุด)',
     aborted: 'หยุดฉุกเฉินอยู่ กดล้างการหยุดฉุกเฉินก่อน',
     bad_mode: 'โหมดไม่ถูกต้อง',
+    bad_tasks: 'งานย่อยไม่ถูกต้อง (เปลี่ยนได้เฉพาะตอนหยุด)',
     emulator_not_running: 'อีมูเลเตอร์ยังไม่เปิด (เปิด LDPlayer เองก่อน)',
     conflict_running: 'อินสแตนซ์ 0 กับ 1 เป็นบัญชีเดียวกัน ห้ามรันพร้อมกัน',
     foreign_bot: 'มีบอทอื่นรันอยู่นอกแผงนี้ (แผงไม่แตะ) ปิดมันก่อน',
@@ -32,6 +33,18 @@
     not_running: 'ไม่ได้ทำงานอยู่',
     bad_request: 'คำสั่งไม่ถูกต้อง',
     bad_config: 'config ของอินสแตนซ์นี้ผิด ดูเอกสาร docs/control.md'
+  };
+  var TASK_TH = {
+    side_quests: 'เควสรอง (กดรับเครื่องหมายถูก)',
+    exp_dungeon: 'ดันเจี้ยน EXP (แถวเควสสีเขียว)',
+    level_farm: 'ฟาร์มเลเวล (เงื่อนไขเลื่อนขั้น: ฆ่ามอนสูงกว่า)',
+    socket_gem: 'ฝังอัญมณี (ช่อง 1 ทุกชิ้นก่อน แล้วช่อง 2)',
+    enhance: 'ตีบวกอุปกรณ์ (ทุกชิ้น +5 ก่อน แล้ว +10)',
+    reputation: 'ชื่อเสียง',
+    qi_upgrade: 'อัปเกรดปราณ (แข็งแกร่ง)',
+    skills: 'วรยุทธ์ตามจุดแดง',
+    bot_page: 'หน้าบอท (ไปเดี๋ยวนี้)',
+    boss_challenge: 'รับท้าบอส'
   };
   var ABORT_TH = {
     low_ram: 'หยุดฉุกเฉิน: RAM ว่างต่ำเกินไป บอททุกตัวถูกสั่งหยุดแล้ว',
@@ -125,13 +138,37 @@
       o.value = m;
       c.select.appendChild(o);
     });
-    c.select.addEventListener('change', function () { c.userMode = c.select.value; });
+    c.select.addEventListener('change', function () {
+      c.userMode = c.select.value;
+      c.userTasks = false;  // a new mode brings that mode's default switches
+      applyTaskDefaults(c);
+    });
     ctl.appendChild(c.select);
     c.bStart = el('button', 'btn primary', '▶ เริ่ม');
     c.bStop = el('button', 'btn danger', '■ หยุด');
     c.bRestart = el('button', 'btn', '↻ เริ่มใหม่');
     [c.bStart, c.bStop, c.bRestart].forEach(function (b) { b.type = 'button'; ctl.appendChild(b); });
     c.root.appendChild(ctl);
+    c.taskBoxes = {};
+    c.taskInfo = {};
+    c.userTasks = false;
+    var det = el('details', 'tasks');
+    det.appendChild(el('summary', null, 'งานย่อย (เปลี่ยนได้ตอนหยุด)'));
+    (row.task_names || []).forEach(function (name) {
+      var lb = el('label');
+      lb.style.display = 'block';
+      var cb = el('input');
+      cb.type = 'checkbox';
+      cb.addEventListener('change', function () { c.userTasks = true; });
+      lb.appendChild(cb);
+      lb.appendChild(document.createTextNode(' ' + (TASK_TH[name] || name) + ' '));
+      var info = el('span', 'muted', '');
+      lb.appendChild(info);
+      det.appendChild(lb);
+      c.taskBoxes[name] = cb;
+      c.taskInfo[name] = info;
+    });
+    c.root.appendChild(det);
     c.hint = el('div', 'hint', '');
     c.root.appendChild(c.hint);
 
@@ -166,10 +203,19 @@
     return c;
   }
 
+  function applyTaskDefaults(c) {
+    var d = (c.row && c.row.task_defaults && c.row.task_defaults[c.select.value]) || {};
+    Object.keys(c.taskBoxes).forEach(function (n) { c.taskBoxes[n].checked = !!d[n]; });
+  }
+
   function onAction(c, action) {
     var body = {};
     if (action !== 'stop') {
       if (c.select.value) { body.mode = c.select.value; }
+      if (action === 'start' && c.userTasks) {
+        body.tasks = {};
+        Object.keys(c.taskBoxes).forEach(function (n) { body.tasks[n] = c.taskBoxes[n].checked; });
+      }
       if (c.index === 0) {
         if (!window.confirm('นี่คือบัญชีหลัก (อินสแตนซ์ 0) ยืนยันเริ่มบอท?')) { return; }
         body.confirm_main = true;
@@ -221,7 +267,7 @@
     c.fGame.textContent = row.game_state || '—';
     c.fOnline.textContent = yesNo(row.online);
     c.fExp.textContent = (row.exp_per_min === null || row.exp_per_min === undefined) ? '—' : String(row.exp_per_min);
-    c.fLv.textContent = '—';
+    c.fLv.textContent = (row.level === null || row.level === undefined) ? '—' : String(row.level);
     c.fRestarts.textContent = String(row.restarts);
     c.fEmu.textContent = row.emulator === true ? 'เปิด' : (row.emulator === false ? 'ปิด' : 'ไม่ทราบ');
     var alert = row.last_alert ? row.last_alert : '—';
@@ -233,6 +279,13 @@
     c.fNote.textContent = row.note ? reasonText(row.note) : '—';
 
     var editable = !!STARTABLE[row.state];
+    c.row = row;
+    Object.keys(c.taskBoxes).forEach(function (n) {
+      c.taskBoxes[n].disabled = !editable;
+      var u = (row.tasks_used || {})[n];
+      c.taskInfo[n].textContent = u ? '— กดแล้ว ' + u.taps + ' ครั้ง' + (u.last ? ' (ล่าสุด ' + u.last.slice(11) + ')' : '') : '';
+    });
+    if (!c.userTasks) { applyTaskDefaults(c); }
     c.select.disabled = !editable;
     if (!editable || !c.userMode) { c.select.value = row.mode; c.userMode = editable ? c.userMode : null; }
     setButton(c.bStart, row.can.start);

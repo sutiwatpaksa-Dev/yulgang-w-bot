@@ -56,11 +56,29 @@ TRUTH = {
     # one-off screens: found only in their own frame, absent from every other local frame
     "quest_follow_button": ({"q0"}, None),
     "boss_challenge_row": ({"q2"}, None),
-    "faction_choice": ({"mk1"}, None),
-    "mount_choice_button": ({"mount1"}, None),
+    "faction_choice": ({"mk1", "th_faction1", "th_faction_confirm1"}, None),
+    "faction_fate_button": ({"mk1", "th_faction1", "th_faction_confirm1"}, None),
+    "use_more_title": ({"th_usemore_dialog1"}, None),
+    "reputation_title": ({"th_reputation1", "th_reputation_promote_blocked1", "th_reputation_farm_row1", "th_reputation_farm_row2"}, None),
+    "rep_ready_button": ({"th_reputation1", "th_reputation_farm_row1"}, None),
+    "rep_claim_button": ({"th_reputation1", "th_rankup_done1", "th_reputation_farm_row1"}, None),
+    "rep_promote_button": ({"th_reputation1", "th_rankup_done1", "th_reputation_promote_blocked1", "th_reputation_farm_row1", "th_reputation_farm_row2"}, None),
+    "mount_animal_rooster": ({"mount1", "th_usemore_mount1", "th_usemore_dialog1"}, None),
+    "faction_confirm_button": ({"th_bounty_leave_dialog1", "th_stall_needs_card1", "th_stall_needs_card2", "th_faction_confirm1", "th_usemore_dialog1", "s3", "newacct_name_dialog1", "reward_result2", "dungeon_result_pet1"}, None),
+    "mount_choice_button": ({"mount1", "th_usemore_mount1", "th_usemore_dialog1"}, None),
+    # English UI (box phones start in English): one real frame from LD fresh3, 2026-12-04
+    "announcement_title_en": ({"en_notice1"}, None),
+    "char_select_header_en": ({"en_charselect1", "en_charselect_cap1"}, None),
+    "char_create_header_en": ({"en_charcreate1"}, None),
+    "char_customize_header_en": ({"en_customize1", "en_namedlg1"}, None),  # the name dialog sits over it
+    "char_name_title_en": ({"en_namedlg1"}, None),
+    # the same orange "Confirm" art is also on the language-change dialog (same spot)
+    "char_name_confirm_en": ({"en_namedlg1", "en_lang_confirm1"}, None),
+    "char_next_button_en": ({"en_charcreate1", "en_customize1", "en_namedlg1"}, None),  # dimmed under the dialog
     # promo_ad1: a shop ad with the same kind of red X (the bot must close it, never tap Go)
-    "event_popup_close": ({"event1", "quicklevel1", "promo_ad1"}, None),
+    "event_popup_close": ({"event1", "quicklevel1", "promo_ad1", "th_levelgate_rows1"}, None),
     "tap_to_continue_text": ({"tap1"}, None),
+    "tap_close_blank_text": ({"th_rankup_done1"}, None),
     "jigsaw_instruction": ({"jigsaw1"}, None),
     "quit_confirm_text": ({"quit1"}, None),
     # body text of the "กำลังโหลดทรัพยากร" load-error dialog (best non-hit 0.346, in event1)
@@ -69,33 +87,50 @@ TRUTH = {
     "guide_skills_text": ({"s3", "skill0", "guide2", "quit1"}, None),
     # "เรามาเรียนรู้วิชาตัวเบากันเถอะ" (self 1.00, other fresh2 captures 0.73+, any other frame <= 0.22)
     "guide_more_text": ({"newacct_lv5_frogs1"}, None),
-    "skills_page_title": ({"newacct_skills_page2", "newacct_support_guide1",
+    "skills_page_title": ({"newacct_skills_page2", "th_skills_both_dots1", "newacct_support_guide1",
                            "newacct_skills_page3"}, None),
     # the game's "บอท" page (level farming); its X also matches the promo-window X (state decides)
     # the offline-reward window carries the very same "บอท ?" title; OFFLINE_REWARD is listed
     # first in the detector's PRIORITY so it wins there (tests/test_reward.py)
     "bot_page_title": ({"levelfarm_botpage1", "offline_reward1"}, None),
-    "skill_train_button": ({"newacct_skills_page2", "newacct_support_guide1",
+    "skill_train_button": ({"newacct_skills_page2", "th_skills_both_dots1", "newacct_support_guide1",
                             "newacct_skills_page3"}, None),
-    "guide_support_text": ({"newacct_support_guide1", "newacct_skills_page2"}, None),
+    "guide_support_text": ({"newacct_support_guide1", "th_skills_both_dots1", "newacct_skills_page2"}, None),
     # EXP-dungeon level gate (D24); each found only in its own frame(s), absent from all others
     # the pet / reward result dialogs (D32) carry the same "ยินดีด้วยได้รับ" title (0.87)
     "dungeon_result_title": ({"dungeon_result1", "dungeon_result_pet1", "reward_result2"}, None),
     "dungeon_page_title": ({"dungeon_page1"}, None),
     "dungeon_timer_label": ({"indungeon1", "indungeon2", "indungeon3", "indungeon4",
                              "dungeon_equip_variant1"}, None),
-    "event_go_button": ({"quicklevel1", "event1"}, None),
+    "event_go_button": ({"quicklevel1", "event1", "th_levelgate_rows1"}, None),
     # character-select's arrow differs (0.67), no clash; the market pages share the back arrow
-    "menu_back_arrow": ({"menu1", "jigsaw1", "boss_page1", "market_buy1", "market_sell1",
+    "menu_back_arrow": ({"menu1", "th_reputation_farm_row2", "th_enhance_effect1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_promote_blocked1", "th_gem_after1", "th_gem_page_empty1", "th_gem_picker1", "th_gem_selected1", "th_gem_slot2_done1", "th_gem_slot2_ready1", "th_enhance_after1", "th_enhance_maxed1", "th_enhance_page1", "th_boss_def191_391", "th_market_buy2", "th_market_sell2", "th_stall_needs_card1", "th_stall_needs_card2", "th_qi_page1", "th_qi_page2", "th_skills_both_dots1", "th_reputation1", "jigsaw1", "boss_page1", "market_buy1", "market_sell1",
                          "market_sell_form1", "market_sell_form2", "market_stall1",
                          "market_listed1",
                          # character-creation screens share the same back arrow
                          "newacct_char_create1", "newacct_archer_female1",
+                         "en_charcreate1", "en_customize1", "en_namedlg1",
                          "newacct_customize1", "newacct_name_dialog1", "newacct_support_guide1",
                          "newacct_skills_page2", "newacct_skills_page3",
                          "boss_page_def32_51"}, None),
     # same art as the login background, so it is also present in the login frame
-    "loading_gate_art": ({"load1", "r3", "fresh_login1"}, None),
+    "loading_gate_art": ({"load1", "r3", "fresh_login1", "en_loading1"}, None),
+    "gem_title": ({"th_gem_after1", "th_gem_page_empty1", "th_gem_picker1", "th_gem_selected1", "th_gem_slot2_done1", "th_gem_slot2_ready1"}, None),
+    "gem_picker_filter": ({"th_gem_picker1"}, None),
+    "gem_plus_box": ({"th_gem_page_empty1", "th_gem_picker1"}, None),
+    "gem_fuse_button": ({"th_gem_after1", "th_gem_page_empty1", "th_gem_picker1", "th_gem_selected1", "th_gem_slot2_done1", "th_gem_slot2_ready1"}, None),
+    "enh_title": ({"th_enhance_after1", "th_enhance_maxed1", "th_enhance_page1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_enhance_effect1"}, None),
+    "enh_button": ({"th_enhance_page1", "th_enhance_after1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_enhance_effect1"}, None),
+    "enh_maxed": ({"th_enhance_maxed1"}, None),
+    "qcat_socket_gem": ({"th_quest_gem_row1", "th_stall_icon1"}, None),
+    "rep_goto_gem_row": ({"th_reputation_promote_blocked1"}, None),
+    "rep_goto_farm_row": ({"th_reputation_farm_row1"}, None),
+    "rep_goto_farm_row": ({"th_reputation_farm_row1"}, None),
+    "enh_effect_title": ({"th_enhance_effect1"}, None),
+    "enh_effect_confirm": ({"th_enhance_effect1"}, None),
+    "rep_goto_farm_row2": ({"th_reputation_farm_row1", "th_reputation_farm_row2"}, None),
+    "qcat_exp_dungeon": ({"auto_idle1", "boss_guide1", "field_lv20", "levelgate1", "squirrel_quest1", "th_quest_checks1", "th_strong_btn1", "th_strong_popup1"}, None),
+    "loading_bar_cap": ({"load1", "en_loading1", "th_loading_splash1"}, None),
     # dropdown caret of the "bonus" box, top-left: opaque UI, present whenever the plain HUD shows
     "hud_caret": (
         {"r6", "s3", "s4", "s5", "s6", "g3", "d1"},

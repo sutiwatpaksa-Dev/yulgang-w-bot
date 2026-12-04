@@ -77,7 +77,9 @@ WITH_BUBBLE = {"mk2": (541, 235), "mk5": (548, 235), "mk7": (547, 234),
                "levelgate1": (1184, 184), "guide_tip1": (530, 377),
                # the personal-boss page's own bubble "เลือกแท็บส่วนตัว!" (boss_guide1's bubble
                # merges with the HUD icons above it, so the shape finder does not see it)
-               "boss_page1": (387, 129)}  # quit dialog over a field that also shows the bubble
+               "boss_page1": (387, 129),
+               # the skills page's own bubble "เลือกซัพพอร์ต" (D49 frame)
+               "th_skills_both_dots1": (660, 199)}  # quit dialog over a field that also shows the bubble
 
 
 @pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not present locally")
