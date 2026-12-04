@@ -1,4 +1,35 @@
-# Handoff (อัปเดต 2026-12-02 สิ้นวัน)
+# Handoff (อัปเดต 2026-12-04 สิ้นวัน)
+
+> **เริ่มจากหัวข้อนี้ก่อน** — ส่วนที่ต่ำกว่านี้เป็นของ 2026-12-02/03 บางส่วนล้าสมัย (เช่น "ห้ามผู้ช่วยกด adb": ตอนนี้ผู้ใช้อนุญาตเฉพาะกรณีอธิบายยาก; บอทรันผ่านแผงบน Windows เป็นหลัก)
+> อ่านคู่กับ `worklog-2026-12-04.md` (ผลงาน/ผลรัน/ผลเทสต์), `decisions.md` D55–D57, `quest-category-design.md`, `enhance-gem-design.md`
+
+## สถานะ ณ สิ้น 2026-12-04
+- branch `claude/upbeat-allen-8zxqn7` (push แล้ว) · ทดสอบบน LDPlayer fresh3 (`emulator-5560`, `config/bot.inst3.local.yaml` โหมดเควส) ผ่านแผง http://127.0.0.1:8765
+- ทำแล้ว: หมวดเควส (D55), ฝังอัญมณี/ตีบวกเป็น 2 component มีชั้น (D56), เงื่อนไขเลื่อนขั้นชื่อเสียง (D57), level gate หมุนแถว, หน้าโหลด
+- กฎที่ต้องคง: ทุกการแตะมาจากเทมเพลตที่จับได้ในเฟรมปัจจุบัน (D24); ห้ามซื้อ/กดปุ่มเงินจริง; รันบอทผ่านแผง; เอกสารออกแบบก่อนโค้ด + TDD; ห้าม commit เฟรม/captures/config local/บัญชี
+- เทมเพลตตัดด้วย `tools/make_guide_text_template.py SRC NAME X0 Y0 X1 Y1` จากเฟรม 1600x900 แล้วตรวจช่องว่างคะแนนกับ `tests/frames` และเพิ่มใน `TRUTH` ของ `tests/test_vision_real_frames.py`
+- เทสต์: `.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider <ไฟล์>` (รันเต็ม ~18 นาที: 7148 ผ่าน/12 ล้ม ณ รอบนั้น; 5 ข้อที่ยังล้มคือ procscan, diag, notify default_channels, runlog_integration, runner relative_paths — ไม่ใช่ส่วนที่แตะ)
+- `tests/frames` ไม่อยู่ใน git: เครื่องใหม่ต้องถ่ายเฟรมเอง เทสต์ real-frame จะข้าม/ล้ม
+
+## งานแรกของพรุ่งนี้ (เรียงตามสำคัญ)
+1. **ลูป FARMING↔MENU_SCREEN (บั๊กที่เจอท้ายวัน):** `_on_farming` (`bot/states/policy.py` ~บรรทัด 904) แตะ `quest_panel` ที่พิกัดคงที่ (200,235) ซึ่งตกบนแถว "นำ·ตั้งแผง" → เปิดหน้าตั้งแผง (ขายยังพัก D53) → Back → วนทุก ~12 วิ ตอนที่เควสที่ทำอยู่คือ "จับ·ปราบ…" (แถวที่ 4, กรอบเหลือง)
+   ทางแก้ที่เสนอ: หาแถวที่ไฮไลต์ด้วยเทมเพลต/ข้ามแถวตั้งแผงจนกว่างานขายเปิด — ต้องเขียนเอกสารออกแบบสั้น ๆ + เทสต์ก่อน (ผู้ใช้ยังไม่อนุมัติวิธี)
+2. เทมเพลตเลขระดับบวก 6–9 (`enh_lv_6..9`) — ตอนนี้ ≥+6 อ่านไม่ได้จึงไม่กดต่อ
+3. เฟรมหมวด "ตีบวกอุปกรณ์" ในแผงเควส (ยังไม่มี `qcat_*` ของหมวดนี้)
+4. แถวเงื่อนไขชื่อเสียงที่ไม่รู้จัก (ตอนนี้ไม่แตะและไม่กด promote)
+5. ตีบวกล้มเหลวยังไม่เคยเจอ — ถ้าเจอให้ถ่ายเฟรมแล้วสอน
+6. ขาย/แผง stall (D53) ยังพัก; ตัวนับ dry-run / found-but-disabled ยังไม่ทำ
+7. แก้ 5 เทสต์ที่ล้มเดิม
+
+## วิธีรัน/ปุ่มลัดที่ใช้วันนี้
+- รีสตาร์ตแผง: ใน WSL `pkill -INT -f "python -m bot.control serve"` แล้วเปิด `launcher\Control-Panel.bat`
+- สถานะ/ล็อก fresh3: `runtime/fleet/3/logs/status.json`, `bot.log`; ภาพ: `runtime/fleet/3/captures/` (ทั้งหมดอยู่นอก git)
+- adb ของเครื่องนี้: `C:\Program Files\Netease\MuMuPlayer\nx_main\adb.exe` (ใช้ใน bash เพื่อ redirect screencap; PowerShell `>` ทำไฟล์ PNG เสีย)
+- usage ของ Claude รายสัปดาห์ถึง ~90% ณ สิ้นวัน (รีเซ็ตวันจันทร์) — งานหนักควรเลือกทีละเรื่อง
+
+---
+
+## (เดิม) Handoff (อัปเดต 2026-12-02 สิ้นวัน)
 
 อ่านก่อน: `CLAUDE.md`, หัวข้อ **"สถานะล่าสุด 2026-12-02"** ด้านล่าง, `decisions.md` (D1–D39), `game-progression.md`, `control.md` + `control-panel-design.md` (แผงควบคุม), `fleet.md`, `box-phone-option.md` (ทางเลือก box phone), `worklog-2026-12-01.md`, `worklog-2026-11-30.md`, `design.md`
 ผู้ใช้: นายสุทิวัส junior dev ถนัด backend ตอบตรงประเด็น กระชับ ภาษาไทย ไม่เกริ่น ค้านตรงๆ ถ้าไอเดียไม่ดี; ชอบให้ลงมือเร็ว
