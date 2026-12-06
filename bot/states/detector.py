@@ -68,8 +68,11 @@ PRIORITY: list[tuple[str, State]] = [
     ("login_icons", State.LOGIN_ENTER),
     # character creation (English UI): the name dialog sits over the customize page, so it is first
     ("char_name_title_en", State.CHAR_NAME),
+    ("char_name_title_th", State.CHAR_NAME),
     ("char_customize_header_en", State.CHAR_CUSTOMIZE),
+    ("char_customize_header_th", State.CHAR_CUSTOMIZE),
     ("char_create_header_en", State.CHAR_CREATE),
+    ("char_create_header_th", State.CHAR_CREATE),
     ("char_select_header", State.CHAR_SELECT),
     ("char_select_header_en", State.CHAR_SELECT),  # English UI
     # map-loading screen: the same gate art as the login background, so it comes after login
@@ -139,8 +142,8 @@ DISCONNECT_EXTRAS = ("disconnect_confirm", "disconnect_maint_406")
 # "รับ" and its round-gold close-X. The paid "ไปเปิดใช้ >>" link has deliberately NO template.
 REWARD_BUTTONS = ("reward_btn_confirm", "reward_btn_close")
 OFFLINE_EXTRAS = ("offline_claim_button", "promo_close_dialog")
-CHAR_NEXT = "char_next_button_en"  # "Next Step" of the creation pages (looked up only there)
-CHAR_CONFIRM = "char_name_confirm_en"  # "Confirm" of the name dialog (looked up only there)
+CHAR_NEXT = ("char_next_button_en", "char_next_button_th")  # "Next Step" of the creation pages (looked up only there)
+CHAR_CONFIRM = ("char_name_confirm_en", "char_name_confirm_th")  # "Confirm" of the name dialog (looked up only there)
 HUD_TEMPLATE ="hud_caret"
 FLAT_STD = 6.0  # grey-level std-dev below this = loading screen (real frames: 0.0)
 
@@ -242,10 +245,11 @@ class Detector:
                     if go is not None:
                         matches[EVENT_GO] = go
                 if state in (State.CHAR_CREATE, State.CHAR_CUSTOMIZE, State.CHAR_NAME):
-                    btn_name = CHAR_CONFIRM if state is State.CHAR_NAME else CHAR_NEXT
-                    btn = self._lib.find(frame, btn_name)
-                    if btn is not None:
-                        matches[btn_name] = btn
+                    for btn_name in (CHAR_CONFIRM if state is State.CHAR_NAME else CHAR_NEXT):
+                        btn = self._lib.find(frame, btn_name)
+                        if btn is not None:
+                            matches[btn_name] = btn
+                            break
                 if state is State.CHOICE_REQUIRED:
                     for fname in ("faction_fate_button", "faction_confirm_button"):
                         fm = self._lib.find(frame, fname)

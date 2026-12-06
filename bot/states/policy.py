@@ -41,8 +41,9 @@ _DISMISS: dict[State, tuple[str, float]] = {
 
 
 # creation page -> the template of the one button the bot may press there
-_CREATE_PAGES = {State.CHAR_CREATE: "char_next_button_en", State.CHAR_CUSTOMIZE: "char_next_button_en",
-                 State.CHAR_NAME: "char_name_confirm_en"}
+_NEXT_BTNS = ("char_next_button_en", "char_next_button_th")
+_CREATE_PAGES = {State.CHAR_CREATE: _NEXT_BTNS, State.CHAR_CUSTOMIZE: _NEXT_BTNS,
+                 State.CHAR_NAME: ("char_name_confirm_en", "char_name_confirm_th")}
 
 
 class Policy:
@@ -745,7 +746,7 @@ class Policy:
             return [Capture("char_create_manual"),
                     Halt("a character-creation page is open and char_create_auto is off: "
                          "create the character by hand, then restart the bot")]
-        btn = snap.matches.get(_CREATE_PAGES[state])
+        btn = next((snap.matches[n] for n in _CREATE_PAGES[state] if n in snap.matches), None)
         if btn is None:
             if self._create_no_button_since is None:
                 self._create_no_button_since = now

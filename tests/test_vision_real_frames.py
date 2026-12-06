@@ -64,7 +64,7 @@ TRUTH = {
     "rep_claim_button": ({"th_reputation1", "th_rankup_done1", "th_reputation_farm_row1"}, None),
     "rep_promote_button": ({"th_reputation1", "th_rankup_done1", "th_reputation_promote_blocked1", "th_reputation_farm_row1", "th_reputation_farm_row2"}, None),
     "mount_animal_rooster": ({"mount1", "th_usemore_mount1", "th_usemore_dialog1"}, None),
-    "faction_confirm_button": ({"th_bounty_leave_dialog1", "th_stall_needs_card1", "th_stall_needs_card2", "th_faction_confirm1", "th_usemore_dialog1", "s3", "newacct_name_dialog1", "reward_result2", "dungeon_result_pet1"}, None),
+    "faction_confirm_button": ({"th_char_name1", "th_bounty_leave_dialog1", "th_stall_needs_card1", "th_stall_needs_card2", "th_faction_confirm1", "th_usemore_dialog1", "s3", "newacct_name_dialog1", "reward_result2", "dungeon_result_pet1"}, None),
     "mount_choice_button": ({"mount1", "th_usemore_mount1", "th_usemore_dialog1"}, None),
     # English UI (box phones start in English): one real frame from LD fresh3, 2026-12-04
     "announcement_title_en": ({"en_notice1"}, None),
@@ -104,7 +104,7 @@ TRUTH = {
                              "dungeon_equip_variant1"}, None),
     "event_go_button": ({"quicklevel1", "event1", "th_levelgate_rows1"}, None),
     # character-select's arrow differs (0.67), no clash; the market pages share the back arrow
-    "menu_back_arrow": ({"menu1", "th_reputation_farm_row2", "th_enhance_effect1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_promote_blocked1", "th_gem_after1", "th_gem_page_empty1", "th_gem_picker1", "th_gem_selected1", "th_gem_slot2_done1", "th_gem_slot2_ready1", "th_enhance_after1", "th_enhance_maxed1", "th_enhance_page1", "th_boss_def191_391", "th_market_buy2", "th_market_sell2", "th_stall_needs_card1", "th_stall_needs_card2", "th_qi_page1", "th_qi_page2", "th_skills_both_dots1", "th_reputation1", "jigsaw1", "boss_page1", "market_buy1", "market_sell1",
+    "menu_back_arrow": ({"menu1", "th_char_create1", "th_char_customize1", "th_char_name1", "th_reputation_farm_row2", "th_enhance_effect1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_promote_blocked1", "th_gem_after1", "th_gem_page_empty1", "th_gem_picker1", "th_gem_selected1", "th_gem_slot2_done1", "th_gem_slot2_ready1", "th_enhance_after1", "th_enhance_maxed1", "th_enhance_page1", "th_boss_def191_391", "th_market_buy2", "th_market_sell2", "th_stall_needs_card1", "th_stall_needs_card2", "th_qi_page1", "th_qi_page2", "th_skills_both_dots1", "th_reputation1", "jigsaw1", "boss_page1", "market_buy1", "market_sell1",
                          "market_sell_form1", "market_sell_form2", "market_stall1",
                          "market_listed1",
                          # character-creation screens share the same back arrow
