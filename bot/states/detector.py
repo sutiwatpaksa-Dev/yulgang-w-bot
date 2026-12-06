@@ -12,6 +12,7 @@ from bot.vision.def_box import DefStabilizer, read_def_box
 from bot.vision.exp_box import ExpReading, ExpStabilizer, read_exp_box
 from bot.vision.guide import find_guide_bubble
 from bot.vision.level import read_level
+from bot.vision.quest_rows import tracked_row_y
 from bot.vision.greentag import find_recommended_tags
 from bot.vision.reddot import classify_qi_dots, classify_skill_dots, find_red_dots
 
@@ -311,7 +312,7 @@ class Detector:
             return Snapshot(State.FARMING, app=current_app, hp=read_bar(frame, "hp"),
                             mp=read_bar(frame, "mp"), matches=matches,
                             exp=self._read_exp(frame, State.FARMING),
-                            level=read_level(frame))
+                            level=read_level(frame), quest_row_y=tracked_row_y(frame))
         self._exp_stable.reset()
         self._def_stable.reset()
         if self._is_flat(frame) or self._is_black_caption(frame):

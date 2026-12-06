@@ -901,7 +901,10 @@ class Policy:
             elif self._cat_taps.get(cat.name, 0) < self._cfg.quest_check_max:
                 self._cat_taps[cat.name] = self._cat_taps.get(cat.name, 0) + 1
                 return [Tap(self._cfg.point("quest_panel")[0], cm.y, label=f"quest_cat_{cat.name}"), Wait(2.0)]
-        return [Tap(*self._cfg.point("quest_panel"), label="quest_panel"), Wait(2.0)]
+        qx, qy = self._cfg.point("quest_panel")
+        row = snap.quest_row_y if snap is not None else None
+        # A1: tap the highlighted (tracked) row; a fixed point can land on another quest (stall row)
+        return [Tap(qx, row if row is not None else qy, label="quest_panel"), Wait(2.0)]
 
     _BOUNTY_TAPS = 3    # "รับ"/"ไป" presses per visit of the board
     _BOUNTY_CANCELS = 3  # "ยกเลิก" presses in a row on the leave prompt

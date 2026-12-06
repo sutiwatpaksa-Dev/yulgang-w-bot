@@ -97,6 +97,8 @@ class Snapshot:
     level: int | None = None
     # D56: rows of the equipment list on the enhance / gem pages (bot.vision.equip_list.EquipView)
     equip: object | None = None
+    # A1: y of the highlighted (tracked) quest-panel row on the FARMING HUD; None = not found
+    quest_row_y: int | None = None
 
 
 # ---- actions: what the policy asks the executor to do --------------------------
