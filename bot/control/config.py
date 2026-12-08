@@ -133,6 +133,16 @@ class ControlConfig:
         return max(1, min(self.max_parallel, len(self.active)))
 
     # ---- render --------------------------------------------------------------------------------
+    def declared_class(self, i: int) -> str | None:
+        """D58: the character class the instance's bot config declares (`char_class`), else None.
+        Never raises: a missing/odd file just means "unknown" for the panel."""
+        try:
+            raw = _load_raw(_resolve(self.repo_root, self.spec(i).bot_config), "bot_config")
+        except Exception:
+            return None
+        v = raw.get("char_class")
+        return v if isinstance(v, str) and v and v != "random" else None
+
     def render(self, i: int, mode: str | None = None, tasks: dict | None = None) -> Path:
         """Write runtime/fleet/<i>/bot.yaml from the instance's source bot config and return it."""
         self.check_allowed(i)

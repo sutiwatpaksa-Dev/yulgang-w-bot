@@ -187,3 +187,14 @@ def test_committed_example_loads_and_has_no_personal_data():
     for bat in ("Control-Panel.bat", "run-control.bat"):
         raw = (root / "launcher" / bat).read_bytes()
         assert all(b < 128 for b in raw), bat  # English text only in .bat files
+
+
+def test_declared_class_reads_char_class_and_never_raises(tmp_path):
+    cfg = load(tmp_path)
+    assert cfg.declared_class(2) is None                     # BASE_BOT declares no class
+    (tmp_path / "config" / "bot.yaml").write_text(BASE_BOT + "\nchar_class: healer\n", encoding="utf-8")
+    assert cfg.declared_class(2) == "healer"
+    (tmp_path / "config" / "bot.yaml").write_text(BASE_BOT + "\nchar_class: random\n", encoding="utf-8")
+    assert cfg.declared_class(2) is None                     # "random" = not decided yet
+    (tmp_path / "config" / "bot.yaml").write_text(":::not yaml", encoding="utf-8")
+    assert cfg.declared_class(2) is None

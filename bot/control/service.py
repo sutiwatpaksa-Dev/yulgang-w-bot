@@ -317,6 +317,7 @@ class ControlService:
                 "tasks_used": st.get("tasks") if isinstance(st.get("tasks"), dict) else {},
                 "online": st.get("online") if isinstance(st.get("online"), bool) else None,
                 "emulator": (bool(self._emus.get(i, False)) if self._emus is not None else None),
+                "char_class": (self._cfg.declared_class(i) if hasattr(self._cfg, "declared_class") else None),
                 "note": self._notes.get(i), "can": can,
                 "summary": self._summaries.get(i)})
         warnings = []

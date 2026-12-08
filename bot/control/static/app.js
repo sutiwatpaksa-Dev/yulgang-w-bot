@@ -51,6 +51,10 @@
     socket_gem: 'ฝังอัญมณี', enhance: 'ตีบวกอุปกรณ์', reputation: 'ชื่อเสียง',
     qi_upgrade: 'อัปเกรดปราณ', skills: 'วรยุทธ์', bot_page: 'หน้าบอท', boss_challenge: 'ท้าบอส'
   };
+  // D58: skills / character upgrades depend on the class; the panel always names it
+  var CLASS_TH = {sword: 'นักดาบ', ninja: 'นินจา', spear: 'นักทวน', saber: 'นักกระบี่',
+                  healer: 'หมอ', archer: 'นักธนู'};
+  var CLASS_TASKS = { skills: 1, qi_upgrade: 1 };
   var ABORT_TH = {
     low_ram: 'หยุดฉุกเฉิน: RAM ว่างต่ำเกินไป บอททุกตัวถูกสั่งหยุดแล้ว',
     disconnect_storm: 'หยุดฉุกเฉิน: หลุดการเชื่อมต่อพร้อมกันหลายเครื่อง',
@@ -133,12 +137,15 @@
     c.root.appendChild(head);
 
     var stats = el('div', 'stats');
+    c.fClass = stat(stats, 'อาชีพ');
     c.fLv = stat(stats, 'Lv');
     c.fExp = stat(stats, 'EXP/นาที');
     c.fGame = stat(stats, 'หน้าจอเกม');
     c.root.appendChild(stats);
     c.fNote = el('div', 'note hidden', '');
     c.root.appendChild(c.fNote);
+    c.fClassWarn = el('div', 'note hidden', '');
+    c.root.appendChild(c.fClassWarn);
 
     var more = el('details', 'more');
     c.moreSummary = el('summary', null, 'รายละเอียด');
@@ -313,6 +320,10 @@
     c.fGame.textContent = row.game_state || '—';
     c.fOnline.textContent = yesNo(row.online);
     c.fExp.textContent = (row.exp_per_min === null || row.exp_per_min === undefined) ? '—' : String(row.exp_per_min);
+    var cls = row.char_class ? (CLASS_TH[row.char_class] || row.char_class) : null;
+    c.fClass.textContent = cls || 'ไม่ทราบ';
+    c.fClass.title = cls ? 'อาชีพที่ระบุใน config' : 'ไม่ได้ระบุอาชีพ: ใช้ตัวที่เกมแนะนำ (ดูได้ในหน้า "ตัวละคร" ของเกม)';
+    c.fClass.classList.toggle('unknown', !cls);
     c.fLv.textContent = (row.level === null || row.level === undefined) ? '—' : String(row.level);
     c.fRestarts.textContent = String(row.restarts);
     c.fEmu.textContent = row.emulator === true ? 'เปิด' : (row.emulator === false ? 'ปิด' : 'ไม่ทราบ');
@@ -328,6 +339,10 @@
       + ' · รีสตาร์ท ' + row.restarts;
     c.root.classList.toggle('idle', !!STARTABLE[row.state] && row.state !== 'needs_human' && row.state !== 'failed');
 
+    var classOn = Object.keys(CLASS_TASKS).filter(function (n) { return c.taskBoxes[n] && c.taskBoxes[n].checked; });
+    c.fClassWarn.textContent = '⚠ งานที่ขึ้นกับอาชีพ (' + classOn.map(function (n) { return TASK_SHORT[n] || n; }).join(', ')
+      + ') ยังไม่ได้ยืนยันกับทุกอาชีพ' + (cls ? '' : ' — อาชีพของเครื่องนี้ยังไม่ทราบ');
+    c.fClassWarn.classList.toggle('hidden', classOn.length === 0);
     var editable = !!STARTABLE[row.state];
     c.row = row;
     Object.keys(c.taskBoxes).forEach(function (n) {
