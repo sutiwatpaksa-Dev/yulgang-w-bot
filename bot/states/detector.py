@@ -115,6 +115,7 @@ PRIORITY: list[tuple[str, State]] = [
     # เรียนรู้ได้", name what the red dots already show; its script follows the dots) and above
     # the generic menu so the page is not closed by Back
     ("skills_page_title", State.SKILLS_PAGE),
+    ("skin_page_title", State.SKIN_PAGE),
     ("guide_bubble", State.GUIDE_HINT),
     # Full-screen menus share this back arrow with the character-select screen (listed above,
     # so it wins there). Sits low so dialogs/popups on top of a menu are handled first.

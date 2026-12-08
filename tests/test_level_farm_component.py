@@ -131,3 +131,15 @@ def test_level_mode_works_through_a_guide_bubble_other_modes_ignore_it():
     s = Snapshot(State.GUIDE_HINT, level=None, matches={"hud_bot_icon": ICON, "guide_bubble": Match(1380, 60, 0.9)})
     assert [t.label for t in policy("level").decide(s) if isinstance(t, Tap)] == ["bot_open"]
     assert policy("monster").decide(s) == []
+
+
+def test_a_spot_chosen_before_the_level_was_confirmed_is_not_chosen_again_at_that_level():
+    p = policy("level")
+    assert _opens(p, _fs(None)) == 1
+    _visit(p, None)                                # page visited, level still unconfirmed
+    for _ in range(3):
+        p.decide(_fs(29, icon=False))              # level becomes known
+    assert _opens(p, _fs(29), 3) == 0
+    for _ in range(2):
+        p.decide(_fs(30, icon=False))
+    assert _opens(p, _fs(30)) == 1                 # a real level-up still re-chooses

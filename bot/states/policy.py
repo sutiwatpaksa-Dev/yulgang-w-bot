@@ -66,6 +66,7 @@ class Policy:
         self._enh = Enhance(cfg)
         self._lf = LevelFarm(cfg)
         self._qip = QiPlan()
+        self._skin_backs = 0
         self.category_skipped: dict[str, int] = {}  # D55: rows seen while their task is off
         self._strong_last: float | None = None
         self._strong_total = 0
@@ -155,8 +156,8 @@ class Policy:
             # an unmapped bubble is only "stuck" while nothing else happens: another screen, or
             # EXP coming in, means the quest goes on and the bubble is just a hint
             self._guide_unknown_since = now
-        if state in (State.CUTSCENE, State.CHAPTER_TITLE):
-            self._cinematic_seen = now
+        if state in (State.CUTSCENE, State.CHAPTER_TITLE, State.LOADING):
+            self._cinematic_seen = now  # a map change may end in a UI-less fly-over
         if state is not State.MAP_OPEN:
             self._map_since = None
         if state is not State.UNKNOWN:
@@ -222,6 +223,8 @@ class Policy:
             self._enh.leave()
         if state is not State.BOUNTY_PAGE:
             self._bounty_taps = 0
+        if state is not State.SKIN_PAGE:
+            self._skin_backs = 0
         if state not in (State.QI_GUIDE_DIALOG, State.QI_GUIDE_VIEW):
             self._qip.leave()
         if state is not State.BOUNTY_DIALOG:
@@ -367,6 +370,11 @@ class Policy:
             return self._on_bounty_page(snap)
         if state is State.BOUNTY_DIALOG:
             return self._on_bounty_dialog(snap)
+        if state is State.SKIN_PAGE:
+            self._skin_backs += 1
+            if self._skin_backs > 4:
+                return [Capture("skin_page_stuck"), Halt("the skin page does not close with Back: check by hand")]
+            return [Back(), Wait(1.5)]
         if state is State.QI_GUIDE_DIALOG:
             return self._qip.on_dialog(snap)
         if state is State.QI_GUIDE_VIEW:

@@ -53,6 +53,7 @@ class LevelFarm:
         self._over: dict[int, int] = {}
         self._selected_at: int | None = None   # confirmed level the current spot was chosen at
         self._first_open_done = False
+        self._chosen_blind = False   # a spot was chosen while the level was still unconfirmed
         self.tracker = LevelTracker()
         self.leave()
 
@@ -70,6 +71,9 @@ class LevelFarm:
         chosen spot is stale (never chosen, or the confirmed level rose since). Capped per level
         and per run."""
         self.tracker.update(snap.level)
+        if self._chosen_blind and self.tracker.level is not None:
+            self._selected_at = self.tracker.level   # that choice counts for the level now known
+            self._chosen_blind = False
         icon = snap.matches.get("hud_bot_icon")
         if icon is None or not self._cfg.task_on("bot_page") or not self._stale():
             return []
@@ -87,6 +91,8 @@ class LevelFarm:
         lv = self.tracker.level
         if lv is not None:
             self._selected_at = lv   # this visit decides for this level (press or not)
+        elif self._selected_at is None:
+            self._chosen_blind = True
         close = snap.matches.get("bot_page_close")
         close_action = ([Tap(close.x, close.y, label="bot_page_close"), Wait(1.5)] if close
                         else [Back(), Wait(1.5)])

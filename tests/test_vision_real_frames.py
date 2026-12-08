@@ -42,6 +42,7 @@ TRUTH = {
         {"boss_guide1", "squirrel_quest1", "th_quest_gem_row1", "th_quest_tracked_row_bounty1",
          "th_stall_icon1", "th_stall_quest1", "th_strong_btn1", "th_strong_popup1",
          "th_hud_bot_icon1", "th_hud_bot_icon_fight1", "th_hud_bot_icon_fight2"}, None),
+    "skin_page_title": ({"th_skin_page1", "th_skin_page2"}, None),
     "map_globe": (
         {"m1", "g1", "w2"},
         {"r2", "r3", "r4", "r5", "r6", "s5", "s6", "g3", "d1", "dead1", "now", "now2"}),
@@ -110,7 +111,7 @@ TRUTH = {
                              "dungeon_equip_variant1"}, None),
     "event_go_button": ({"quicklevel1", "event1", "th_levelgate_rows1"}, None),
     # character-select's arrow differs (0.67), no clash; the market pages share the back arrow
-    "menu_back_arrow": ({"menu1", "th_char_create1", "th_char_customize1", "th_char_name1", "th_reputation_farm_row2", "th_enhance_effect1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_promote_blocked1", "th_gem_after1", "th_gem_page_empty1", "th_gem_picker1", "th_gem_selected1", "th_gem_slot2_done1", "th_gem_slot2_ready1", "th_enhance_after1", "th_enhance_maxed1", "th_enhance_page1", "th_boss_def191_391", "th_market_buy2", "th_market_sell2", "th_stall_needs_card1", "th_stall_needs_card2", "th_boss_def32_50", "th_char_page1", "th_qi_guide_dialog1", "th_qi_page1", "th_qi_page2", "th_qi_guide_dialog2", "th_qi_guide_dialog_r1", "th_qi_guide_dialog_r3", "th_qi_guide_view1", "th_qi_guide_view2", "th_qi_page_healer1", "th_skills_class_row1", "th_skills_both_dots1", "th_reputation1", "jigsaw1", "boss_page1", "market_buy1", "market_sell1",
+    "menu_back_arrow": ({"menu1", "th_char_create1", "th_char_customize1", "th_char_name1", "th_reputation_farm_row2", "th_enhance_effect1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_farm_row1", "th_enhance_list_top1", "th_enhance_list_scrolled1", "th_reputation_promote_blocked1", "th_gem_after1", "th_gem_page_empty1", "th_gem_picker1", "th_gem_selected1", "th_gem_slot2_done1", "th_gem_slot2_ready1", "th_enhance_after1", "th_enhance_maxed1", "th_enhance_page1", "th_boss_def191_391", "th_market_buy2", "th_market_sell2", "th_stall_needs_card1", "th_stall_needs_card2", "th_boss_def32_50", "th_char_page1", "th_qi_guide_dialog1", "th_mail_page1", "th_qi_page1", "th_qi_page2", "th_qi_guide_dialog2", "th_qi_guide_dialog_r1", "th_qi_guide_dialog_r3", "th_qi_guide_view1", "th_qi_guide_view2", "th_qi_page_healer1", "th_skills_class_row1", "th_skills_both_dots1", "th_reputation1", "jigsaw1", "boss_page1", "market_buy1", "market_sell1",
                          "market_sell_form1", "market_sell_form2", "market_stall1",
                          "market_listed1",
                          # character-creation screens share the same back arrow
