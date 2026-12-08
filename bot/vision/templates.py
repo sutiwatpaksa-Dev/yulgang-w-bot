@@ -13,9 +13,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from bot.vision.frames import normalize_frame
+from bot.vision.frames import lift_dim, normalize_frame
 
 DEFAULT_THRESHOLD = 0.85
+WHITE_MASKS = ("white", "white_dim")  # glyph masks that need bright text: matched on a lifted dim frame
 
 
 @dataclass(frozen=True)
@@ -197,6 +198,7 @@ class TemplateLibrary:
     def __init__(self, directory: str | Path, specs: dict[str, TemplateSpec] | None = None):
         self._specs = TEMPLATE_SPECS if specs is None else specs
         self._templates: dict[str, np.ndarray] = {}
+        self._lifted: tuple | None = None  # (frame, lifted frame): one lift per frame, not per template
         for p in sorted(Path(directory).glob("*.png")):
             # np.fromfile + imdecode so non-ASCII Windows paths work
             img = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
@@ -212,6 +214,16 @@ class TemplateLibrary:
                              f"(have {sorted(PREPROCESS)})")
         return spec
 
+    def _lift(self, frame: np.ndarray) -> np.ndarray:
+        """`lift_dim` of the frame, computed once per frame object (a detect() looks up ~100
+        templates on the same ndarray; the reference kept here also rules out a recycled id)."""
+        cached = self._lifted
+        if cached is not None and cached[0] is frame:
+            return cached[1]
+        lifted = lift_dim(normalize_frame(frame))
+        self._lifted = (frame, lifted)
+        return lifted
+
     @property
     def names(self) -> list[str]:
         return sorted(self._templates)
@@ -224,6 +236,8 @@ class TemplateLibrary:
             raise KeyError(f"unknown template: {name!r} (have {self.names})") from None
         spec = self._spec(name)
         limit = spec.threshold if threshold is None else threshold
+        if spec.pre in WHITE_MASKS:
+            frame = self._lift(frame)
         frame = normalize_frame(frame)
         x0 = y0 = 0
         if spec.roi is not None:

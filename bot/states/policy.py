@@ -22,6 +22,13 @@ AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> 
 GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon",
                  "guide_more_text": "more_button", "guide_support_text": "support_tab",
                  "guide_equip_text": "gear_icon"}
+# D61: bubble text recognised by the shape of its glyphs (bot.vision.guide_text; the template route
+# above scores 0.2-0.4 on the box phones): class -> the button it names
+GUIDE_CLASS_TARGETS = {"more": "more_button", "skills": "skills_button",
+                       "equip": "gear_icon", "equipopen": "gear_icon"}
+# Recognised bubbles that only inform ("tap the main quest", a warp tip, "EXP dungeon is open"):
+# nothing to press for them and they may stay on screen for minutes, so they never halt the bot.
+GUIDE_TIPS = ("mainquest", "tipwarp", "selectplayer", "expdungeon")
 UNKNOWN_CAPTURE_COOLDOWN_S = 60.0  # at most one "unknown screen" picture per minute
 # D32: reward dialog / offline window. A reward or claim button right of this x is never tapped
 # (the quick-use popup's "ใช้" and the paid "ไปเปิดใช้ >>" link live there).
@@ -473,6 +480,11 @@ class Policy:
         if not self._quest_mode:
             # level mode: a tip bubble is not an instruction; keep choosing the farm spot
             return self._on_farming(now, snap) if self._cfg.mode == "level" else []
+        if any(f"guide_text:{c}" in snap.matches for c in GUIDE_TIPS):
+            # a known tip: not a stop and not a target (no Capture, no grace timer)
+            self._guide_unknown_since = None
+            self._guide_unknown_seen = None
+            return self._on_farming(now)
         self._guide_repeats += 1
         if self._guide_repeats > self._cfg.guide_max_repeats:
             return [Capture("guide_stuck"),
@@ -483,6 +495,9 @@ class Policy:
         # texts we have mapped; never guess for an unknown one.
         for text, point in GUIDE_TARGETS.items():
             if text in snap.matches:
+                return [Tap(*self._cfg.point(point), label=point), Wait(2.0)]
+        for cls, point in GUIDE_CLASS_TARGETS.items():
+            if f"guide_text:{cls}" in snap.matches:
                 return [Tap(*self._cfg.point(point), label=point), Wait(2.0)]
         # Unknown text: often just a tip ("ใช้ยันต์ดินทิพย์สามารถวาร์ปรวดเร็วได้"), so do not stop
         # at once. Keep a picture, carry on with the quest panel, and halt only if it stays.

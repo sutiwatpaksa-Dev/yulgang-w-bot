@@ -11,6 +11,8 @@ from bot.vision.equip_list import read_view
 from bot.vision.def_box import DefStabilizer, read_def_box
 from bot.vision.exp_box import ExpReading, ExpStabilizer, read_exp_box
 from bot.vision.guide import find_guide_bubble
+from bot.vision.guide_text import GuideTextLibrary
+from bot.vision.templates import Match
 from bot.vision.level import read_level
 from bot.vision.quest_rows import tracked_row_y
 from bot.vision.greentag import find_recommended_tags
@@ -156,8 +158,11 @@ EXP_STATES = (State.AUTO_MODE, State.IN_DUNGEON, State.FARMING)  # where the EXP
 
 class Detector:
     def __init__(self, library, package: str, guide_finder=find_guide_bubble,
-                 exp_reader=read_exp_box, def_reader=read_def_box, dot_finder=find_red_dots):
+                 exp_reader=read_exp_box, def_reader=read_def_box, dot_finder=find_red_dots,
+                 guide_texts=None):
         self._lib = library
+        # the guide bubble's text by the shape of its glyphs (assets/guide_texts); empty = off
+        self._guide_texts = GuideTextLibrary() if guide_texts is None else guide_texts
         self._dot_finder = dot_finder
         self._package = package
         self._guide_finder = guide_finder
@@ -194,6 +199,9 @@ class Detector:
                         tm = self._lib.find(frame, text)
                         if tm is not None:
                             matches[text] = tm
+                    hit = self._guide_texts.classify(frame, m)  # phone rendering: shape, not template
+                    if hit is not None:
+                        matches["guide_text:" + hit[0]] = Match(m.x, m.y, hit[1])
                     bi = self._lib.find(frame, "hud_bot_icon")  # level mode works through a tip bubble
                     if bi is not None:
                         matches["hud_bot_icon"] = bi
