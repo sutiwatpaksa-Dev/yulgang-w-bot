@@ -18,7 +18,8 @@ GAME_LAUNCH_WAIT_S = 30.0  # cold start (logo, announcement) takes a while
 # bubble text template -> the ui_points button the bubble tells us to press
 AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> halt
 GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon",
-                 "guide_more_text": "more_button", "guide_support_text": "support_tab"}
+                 "guide_more_text": "more_button", "guide_support_text": "support_tab",
+                 "guide_equip_text": "equip_button"}
 UNKNOWN_CAPTURE_COOLDOWN_S = 60.0  # at most one "unknown screen" picture per minute
 # D32: reward dialog / offline window. A reward or claim button right of this x is never tapped
 # (the quick-use popup's "ใช้" and the paid "ไปเปิดใช้ >>" link live there).

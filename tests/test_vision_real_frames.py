@@ -95,6 +95,7 @@ TRUTH = {
     "bot_page_title": ({"levelfarm_botpage1", "offline_reward1"}, None),
     "skill_train_button": ({"newacct_skills_page2", "th_skills_both_dots1", "newacct_support_guide1",
                             "newacct_skills_page3"}, None),
+    "guide_equip_text": ({"th_guide_equip1"}, None),
     "guide_support_text": ({"newacct_support_guide1", "th_skills_both_dots1", "newacct_skills_page2"}, None),
     # EXP-dungeon level gate (D24); each found only in its own frame(s), absent from all others
     # the pet / reward result dialogs (D32) carry the same "ยินดีด้วยได้รับ" title (0.87)

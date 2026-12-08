@@ -63,3 +63,13 @@ def test_fallback_to_fixed_point_when_no_row():
     pol, cfg = _policy()
     taps = [a for a in pol.decide(Snapshot(State.FARMING, app=PKG)) if isinstance(a, Tap)]
     assert [(t.x, t.y) for t in taps] == [tuple(cfg.point("quest_panel"))]
+
+
+def test_equip_guide_bubble_taps_the_equipment_icon():
+    """2026-12-08: the "แตะเปิดหน้าอุปกรณ์" tutorial bubble (quest 'ตีบวกอุปกรณ์') halted fresh4."""
+    det = Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG)
+    snap = det.detect(frame_of("th_guide_equip1"), PKG)
+    assert snap.state == State.GUIDE_HINT and "guide_equip_text" in snap.matches
+    pol, cfg = _policy()
+    taps = [a for a in pol.decide(snap) if isinstance(a, Tap)]
+    assert [(t.x, t.y, t.label) for t in taps] == [(1553, 668, "equip_button")]

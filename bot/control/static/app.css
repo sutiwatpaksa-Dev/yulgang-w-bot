@@ -210,3 +210,19 @@ ul.alerts li {
 ul.alerts .at { color: var(--muted); font-variant-numeric: tabular-nums; }
 ul.alerts .src { font-weight: 600; }
 .muted { color: var(--muted); }
+
+/* ---- compact card layout (2026-12-08) ---- */
+.stats { display: grid; grid-template-columns: 0.6fr 0.9fr 1.5fr; gap: 8px; }
+.stat { background: var(--btn-bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; min-width: 0; }
+.stat-k { display: block; font-size: 12px; color: var(--muted); }
+.stat-v { display: block; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note { padding: 6px 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); font-size: 13px; }
+details.more > summary, details.tasks > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+details.more[open] > summary, details.tasks[open] > summary { margin-bottom: 6px; }
+.task-quick { display: flex; gap: 12px; margin-bottom: 6px; }
+.link-btn { font: inherit; font-size: 13px; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; }
+.task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; }
+.task { display: block; font-size: 14px; }
+.media { display: flex; flex-direction: column; gap: 8px; }
+.card.idle .media { display: none; }
+.card.idle pre.log { height: 5em; }

@@ -61,6 +61,7 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "tap_to_continue_text": TemplateSpec(0.8, (400, 620, 1200, 760), "white"),
     # the bubble breathes (size/text shift): hits 0.69-1.00 vs <= 0.27 elsewhere
     "guide_skills_text": TemplateSpec(0.6, (1200, 480, 1500, 600), "white"),
+    "guide_equip_text": TemplateSpec(0.7, (1180, 590, 1480, 690), "white"),
     "event_popup_close": TemplateSpec(0.8, (1300, 60, 1560, 220), "white"),
     "boss_challenge_row": TemplateSpec(0.8, (1100, 560, 1500, 730), "white"),
     # gold cap of the loading bar, bottom-left of every loading splash (the art rotates, so the art

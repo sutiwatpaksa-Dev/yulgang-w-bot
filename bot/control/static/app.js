@@ -46,6 +46,11 @@
     bot_page: 'หน้าบอท (ไปเดี๋ยวนี้)',
     boss_challenge: 'รับท้าบอส'
   };
+  var TASK_SHORT = {
+    side_quests: 'เควสรอง', exp_dungeon: 'ดันเจี้ยน EXP', level_farm: 'ฟาร์มเลเวล',
+    socket_gem: 'ฝังอัญมณี', enhance: 'ตีบวกอุปกรณ์', reputation: 'ชื่อเสียง',
+    qi_upgrade: 'อัปเกรดปราณ', skills: 'วรยุทธ์', bot_page: 'หน้าบอท', boss_challenge: 'ท้าบอส'
+  };
   var ABORT_TH = {
     low_ram: 'หยุดฉุกเฉิน: RAM ว่างต่ำเกินไป บอททุกตัวถูกสั่งหยุดแล้ว',
     disconnect_storm: 'หยุดฉุกเฉิน: หลุดการเชื่อมต่อพร้อมกันหลายเครื่อง',
@@ -103,6 +108,15 @@
     return dd;
   }
 
+  function stat(box, name) {
+    var s = el('div', 'stat');
+    s.appendChild(el('span', 'stat-k', name));
+    var v = el('span', 'stat-v', '—');
+    s.appendChild(v);
+    box.appendChild(s);
+    return v;
+  }
+
   function makeCard(row) {
     var i = row.index;
     var c = { index: i, userMode: null, timers: [] };
@@ -118,17 +132,25 @@
     head.appendChild(c.pill);
     c.root.appendChild(head);
 
+    var stats = el('div', 'stats');
+    c.fLv = stat(stats, 'Lv');
+    c.fExp = stat(stats, 'EXP/นาที');
+    c.fGame = stat(stats, 'หน้าจอเกม');
+    c.root.appendChild(stats);
+    c.fNote = el('div', 'note hidden', '');
+    c.root.appendChild(c.fNote);
+
+    var more = el('details', 'more');
+    c.moreSummary = el('summary', null, 'รายละเอียด');
+    more.appendChild(c.moreSummary);
     var dl = el('dl', 'facts');
-    c.fGame = fact(dl, 'หน้าจอเกม');
     c.fOnline = fact(dl, 'ออนไลน์');
-    c.fExp = fact(dl, 'EXP/นาที');
-    c.fLv = fact(dl, 'Lv');
-    c.fRestarts = fact(dl, 'รีสตาร์ท');
     c.fEmu = fact(dl, 'อีมูเลเตอร์');
+    c.fRestarts = fact(dl, 'รีสตาร์ท');
     c.fAlert = fact(dl, 'แจ้งเตือนล่าสุด');
     c.fRun = fact(dl, 'รันล่าสุด');
-    c.fNote = fact(dl, 'หมายเหตุ');
-    c.root.appendChild(dl);
+    more.appendChild(dl);
+    c.root.appendChild(more);
 
     var ctl = el('div', 'controls');
     c.select = el('select');
@@ -153,21 +175,36 @@
     c.taskInfo = {};
     c.userTasks = false;
     var det = el('details', 'tasks');
-    det.appendChild(el('summary', null, 'งานย่อย (เปลี่ยนได้ตอนหยุด)'));
+    c.taskSummary = el('summary', null, 'งานย่อย');
+    det.appendChild(c.taskSummary);
+    var quick = el('div', 'task-quick');
+    [['เลือกทั้งหมด', true], ['ไม่เลือกเลย', false]].forEach(function (q) {
+      var qb = el('button', 'link-btn', q[0]);
+      qb.type = 'button';
+      qb.addEventListener('click', function () {
+        Object.keys(c.taskBoxes).forEach(function (n) { if (!c.taskBoxes[n].disabled) { c.taskBoxes[n].checked = q[1]; } });
+        c.userTasks = true;
+        updateTaskSummary(c);
+      });
+      quick.appendChild(qb);
+    });
+    det.appendChild(quick);
+    var grid = el('div', 'task-grid');
     (row.task_names || []).forEach(function (name) {
-      var lb = el('label');
-      lb.style.display = 'block';
+      var lb = el('label', 'task');
+      lb.title = TASK_TH[name] || name;
       var cb = el('input');
       cb.type = 'checkbox';
-      cb.addEventListener('change', function () { c.userTasks = true; });
+      cb.addEventListener('change', function () { c.userTasks = true; updateTaskSummary(c); });
       lb.appendChild(cb);
-      lb.appendChild(document.createTextNode(' ' + (TASK_TH[name] || name) + ' '));
+      lb.appendChild(document.createTextNode(' ' + (TASK_SHORT[name] || TASK_TH[name] || name) + ' '));
       var info = el('span', 'muted', '');
       lb.appendChild(info);
-      det.appendChild(lb);
+      grid.appendChild(lb);
       c.taskBoxes[name] = cb;
       c.taskInfo[name] = info;
     });
+    det.appendChild(grid);
     c.root.appendChild(det);
     c.hint = el('div', 'hint', '');
     c.root.appendChild(c.hint);
@@ -176,6 +213,7 @@
     c.bStop.addEventListener('click', function () { onAction(c, 'stop'); });
     c.bRestart.addEventListener('click', function () { onAction(c, 'restart'); });
 
+    var media = el('div', 'media');
     var pr = el('div', 'preview-row');
     var lab = el('label');
     c.chk = el('input');
@@ -188,10 +226,11 @@
     c.cap.target = '_blank';
     c.cap.rel = 'noopener';
     pr.appendChild(c.cap);
-    c.root.appendChild(pr);
+    media.appendChild(pr);
     c.img = el('img', 'preview hidden');
     c.img.alt = 'ภาพตัวอย่างหน้าจอ';
-    c.root.appendChild(c.img);
+    media.appendChild(c.img);
+    c.root.appendChild(media);
     c.chk.addEventListener('change', function () { onPreviewToggle(c); });
     c.img.addEventListener('error', function () { c.img.classList.add('hidden'); });
     c.img.addEventListener('load', function () { c.img.classList.remove('hidden'); });
@@ -206,6 +245,13 @@
   function applyTaskDefaults(c) {
     var d = (c.row && c.row.task_defaults && c.row.task_defaults[c.select.value]) || {};
     Object.keys(c.taskBoxes).forEach(function (n) { c.taskBoxes[n].checked = !!d[n]; });
+    updateTaskSummary(c);
+  }
+
+  function updateTaskSummary(c) {
+    var names = Object.keys(c.taskBoxes);
+    var on = names.filter(function (n) { return c.taskBoxes[n].checked; }).length;
+    c.taskSummary.textContent = 'งานย่อย ' + on + '/' + names.length + ' เปิด';
   }
 
   function onAction(c, action) {
@@ -276,7 +322,11 @@
     }
     c.fAlert.textContent = alert;
     c.fRun.textContent = runSummaryText(row.summary);
-    c.fNote.textContent = row.note ? reasonText(row.note) : '—';
+    c.fNote.textContent = row.note ? reasonText(row.note) : '';
+    c.fNote.classList.toggle('hidden', !row.note);
+    c.moreSummary.textContent = 'รายละเอียด · อีมูเลเตอร์' + (row.emulator === true ? 'เปิด' : (row.emulator === false ? 'ปิด' : 'ไม่ทราบ'))
+      + ' · รีสตาร์ท ' + row.restarts;
+    c.root.classList.toggle('idle', !!STARTABLE[row.state] && row.state !== 'needs_human' && row.state !== 'failed');
 
     var editable = !!STARTABLE[row.state];
     c.row = row;
