@@ -4,7 +4,7 @@
 > อ่านคู่กับ `worklog-2026-12-06.md` (A1, fresh4, หน้าสร้างตัวละครไทย, ข้อเสนอเลือกอาชีพ/เพศ/ชื่อ), `worklog-2026-12-04.md`, `roadmap-overview.md` (ภาพรวมแผนทั้งหมด), `decisions.md` D55–D57
 
 ## สถานะ ณ 2026-12-06 (ล่าสุด)
-- branch `claude/upbeat-allen-8zxqn7` push แล้วถึง `a149ffe`; **`main` อยู่ที่ `325d476` (ยังไม่ได้ merge งานวันที่ 6)**
+- branch `claude/upbeat-allen-8zxqn7` push แล้วถึง `a149ffe`; **`main` = `4d2beb4` (merge แล้ว 2026-12-08: A1, ภาษาไทยสร้างตัวละคร, UI แผงกะทัดรัด, ฟองไกด์ "แตะเปิดหน้าอุปกรณ์")**
 - **A1 แก้แล้ว** (`030c2a4`): `_on_farming` แตะแถวเควสที่ไฮไลต์ (`bot/vision/quest_rows.py` → `Snapshot.quest_row_y`) แทนจุดคงที่ (200,235); ไม่เจอแถว = ใช้จุดเดิม · **ยังไม่ได้พิสูจน์ด้วยการรันยาวจริง** (ตัวละครใหม่ยังไม่ถึงช่วงที่เควสอยู่แถวล่าง/ประกาศจับ)
 - **fresh4 (LDPlayer index 4)** = เครื่องบัญชีใหม่: `serial emulator-5562`, adb_port 5563, ต้องมี `"basicSettings.adbDebug": 1` ใน `D:\LDPlayer\LDPlayer9\vms\config\leidian4.config` (instance ใหม่ไม่มี → adb ไม่เห็นเครื่อง), เกมแพ็กเกจ `com.efun.aerxjhw.sea` (ตั้ง `package:` ใน `config/bot.inst4.local.yaml`; ไฟล์ local ไม่เข้า git; เพิ่ม instance 4 ใน `configs/control.local.yaml`) · สถานะล่าสุด: บอทหยุดแล้ว ตัวละครอยู่ในเกมที่ FARMING (หมอ ชื่อสุ่ม)
 - **หน้าสร้างตัวละครภาษาไทย** เพิ่มแล้ว (`char_*_th` 5 เทมเพลต + detector/policy ลองทั้ง `_en`/`_th`; เทสต์ `tests/test_char_create_th.py`); ผลรันจริง: ผ่านขั้นสร้างตัวละครจนถึง FARMING ไม่ halt
@@ -12,6 +12,7 @@
 - เทสต์ที่เกี่ยวข้องผ่าน (policy, detector, real-frame char/menu/faction, quest_tracked_row); **ไม่ได้รันชุดเต็มตั้งแต่ 12-04** (ตอนนั้น 7148 ผ่าน/12 ล้ม; ล้มเดิมที่ไม่เกี่ยว: procscan, diag, notify default_channels, runlog_integration, runner relative_paths)
 
 ## งานถัดไป (เรียงตามสำคัญ)
+0. **ข้อกำหนดใหม่ (D58):** สกิล/อัปตัวละครขึ้นกับอาชีพ → UI แผงต้องแสดงอาชีพชัดเจน (หรือระบุอาชีพได้) และเทมเพลตที่ขึ้นกับอาชีพต้องรู้ว่ายืนยันกับอาชีพไหนแล้ว; ผู้ใช้สั่ง "ยังก่อน" สำหรับงานเลือกอาชีพ/เพศ/ชื่อ — รอสั่ง
 1. **รันยาวยืนยัน A1 บน fresh4** (หรือ fresh3) ผ่านแผง; ดูว่าไม่วน FARMING↔MENU_SCREEN เมื่อเควสที่ทำอยู่ไม่ใช่แถวแรก
 2. **รออนุมัติ:** ข้อเสนอเลือกอาชีพ/เพศ/ชื่อจาก config (`worklog-2026-12-06.md` หัวข้อสุดท้าย) — ฟิลด์ `char_class/char_gender/char_name` มีใน `bot/config.py` แล้วแต่ policy ยังไม่ใช้; ถาม: ชื่อต้องไทยหรือ ASCII ได้
 3. merge `claude/upbeat-allen-8zxqn7` → `main` (fast-forward ได้ถ้า main ยังไม่ขยับ) เมื่อผู้ใช้สั่ง
