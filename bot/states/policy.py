@@ -10,6 +10,8 @@ from bot.config import BotConfig
 from bot.states.detector import PROMO_MONEY, PROMO_X, REWARD_BUTTONS
 from bot.states.quest_categories import CATEGORIES
 from bot.tasks.enhance import Enhance
+from bot.tasks.level_farm import LevelFarm
+from bot.tasks.qi_plan import QiPlan
 from bot.tasks.socket_gem import SocketGem
 from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, State, StopApp,
                               Tap, Wait, is_in_game)
@@ -62,6 +64,8 @@ class Policy:
         self._cat_taps: dict[str, int] = {}
         self._gem = SocketGem(cfg)  # D56: separate components, each with its own counters
         self._enh = Enhance(cfg)
+        self._lf = LevelFarm(cfg)
+        self._qip = QiPlan()
         self.category_skipped: dict[str, int] = {}  # D55: rows seen while their task is off
         self._strong_last: float | None = None
         self._strong_total = 0
@@ -79,8 +83,6 @@ class Policy:
         self._skills_taps: dict[str, int] = {}
         self._skills_total = 0
         self._jigsaw_since: float | None = None
-        self._bot_taps = 0
-        self._bot_total = 0
         self._last_unknown_capture: float | None = None
         self._loadfail_taps = 0
         self._restarts = 0
@@ -220,6 +222,8 @@ class Policy:
             self._enh.leave()
         if state is not State.BOUNTY_PAGE:
             self._bounty_taps = 0
+        if state not in (State.QI_GUIDE_DIALOG, State.QI_GUIDE_VIEW):
+            self._qip.leave()
         if state is not State.BOUNTY_DIALOG:
             self._bounty_cancels = 0
         if state is not State.STRONG_POPUP:
@@ -237,7 +241,7 @@ class Policy:
             self._create_taps.clear()
             self._create_no_button_since = None
         if state is not State.BOT_PAGE:
-            self._bot_taps = 0
+            self._lf.leave()
         if state not in (State.SKILLS_PAGE, State.GUIDE_HINT):
             self._skills_taps.clear()  # the page was left: a later visit starts a fresh count
         if state is not State.GUIDE_HINT:
@@ -348,7 +352,7 @@ class Policy:
         if state is State.SKILLS_PAGE:
             return self._on_skills_page(snap)
         if state is State.BOT_PAGE:
-            return self._on_bot_page(snap, now)
+            return self._lf.on_page(snap)
         if state is State.REPUTATION_PAGE:
             return self._on_reputation(snap, now)
         if state is State.GEM_PAGE:
@@ -363,6 +367,10 @@ class Policy:
             return self._on_bounty_page(snap)
         if state is State.BOUNTY_DIALOG:
             return self._on_bounty_dialog(snap)
+        if state is State.QI_GUIDE_DIALOG:
+            return self._qip.on_dialog(snap)
+        if state is State.QI_GUIDE_VIEW:
+            return self._qip.on_view(snap)
         if state is State.STRONG_POPUP:
             return self._on_strong_popup(snap)
         if state is State.QI_PAGE:
@@ -455,7 +463,8 @@ class Policy:
     def _on_guide_hint(self, snap: Snapshot, now: float) -> list[Action]:
         """Quest mode follows the game's own tutorial pointer ("แตะวิชายุทธ์", ...)."""
         if not self._quest_mode:
-            return []
+            # level mode: a tip bubble is not an instruction; keep choosing the farm spot
+            return self._on_farming(now, snap) if self._cfg.mode == "level" else []
         self._guide_repeats += 1
         if self._guide_repeats > self._cfg.guide_max_repeats:
             return [Capture("guide_stuck"),
@@ -512,30 +521,6 @@ class Policy:
             self._skills_taps[name] = self._skills_taps.get(name, 0) + 1
             return [Tap(m.x + dx, m.y + dy, label=name), Wait(2.0)]
         return [Back(), Wait(1.5)]
-
-    # from the green "แนะนำ" tag to the centre of its row's "ไปเดี๋ยวนี้" button (measured, 1600x900)
-    _BOT_GO_DX, _BOT_GO_DY = -83, 42
-    _BOT_TRIES = 2           # presses per visit of the page
-    _BOT_TOTAL_MAX = 12      # presses over the whole run
-
-    def _on_bot_page(self, snap: Snapshot, now: float) -> list[Action]:
-        """Level / quest mode: press "ไปเดี๋ยวนี้" of the row tagged with the green "แนะนำ" (the
-        user's description, 2026-12-02), placed from the tag found in this frame. The page's
-        bottom "ไป" (team bot) is never pressed. Otherwise close the page with its matched X."""
-        close = snap.matches.get("bot_page_close")
-        close_action = ([Tap(close.x, close.y, label="bot_page_close"), Wait(1.5)] if close
-                        else [Back(), Wait(1.5)])
-        if not self._cfg.task_on("bot_page"):
-            return close_action
-        tag = snap.matches.get("green_tag")
-        if tag is None or self._bot_taps >= self._BOT_TRIES:
-            return close_action
-        if self._bot_total >= self._BOT_TOTAL_MAX:
-            return [Capture("bot_page_stuck"),
-                    Halt("the bot page keeps coming back without progress: check by hand")]
-        self._bot_taps += 1
-        self._bot_total += 1
-        return [Tap(tag.x + self._BOT_GO_DX, tag.y + self._BOT_GO_DY, label="bot_go_now"), Wait(3.0)]
 
     def _dungeon_window_active(self, now: float) -> bool:
         """Inside / just after a dungeon or a boss fight: the quest panel is not reachable and
@@ -869,6 +854,9 @@ class Policy:
 
     def _on_farming(self, now: float, snap: Snapshot | None = None) -> list[Action]:
         if not self._quest_mode:
+            if (self._cfg.mode == "level" and snap is not None and not self._dungeon_window_active(now)
+                    and not (self._last_promo is not None and now - self._last_promo < self._cfg.promo_settle_s)):
+                return self._lf.on_farming(snap)
             return []
         if self._dungeon_window_active(now):
             return []  # inside / just after the dungeon: the quest panel is not reachable

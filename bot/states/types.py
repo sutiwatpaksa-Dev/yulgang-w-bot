@@ -34,6 +34,8 @@ class State(Enum):
     BOUNTY_PAGE = auto()    # "ประกาศจับ" board: press the first "รับ", then Back
     BOUNTY_DIALOG = auto()  # "ยังมีจำนวนครั้งเควสที่เหลือให้รับ" leave prompt: press ยกเลิก
     STRONG_POPUP = auto()   # "แข็งแกร่ง" popup (active reward / upgrade skills / privilege): press the upgrade row
+    QI_GUIDE_DIALOG = auto()  # "เคล็ดลับ" box of "แนะนำจอมเทพ": not asked by the bot -> ยกเลิก (D59 P1)
+    QI_GUIDE_VIEW = auto()    # another player's Qi plan page (view only): leave with its back arrow
     QI_PAGE = auto()        # "ปราณ" page: quest mode upgrades slots in rotation until the points run out
     ENHANCE_PAGE = auto()   # "ตีบวก" page: quest mode enhances equipment in tiers (D56)
     ENHANCE_EFFECT = auto() # "เอฟเฟกต์ใหม่" popup after a milestone enhance level: press its "ยืนยัน"

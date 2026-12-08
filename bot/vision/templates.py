@@ -95,6 +95,7 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "skills_page_title": TemplateSpec(0.8, (60, 10, 300, 90), "none"),
     # the game's "บอท" page title (level farming); thresholds from the real-frame gap
     "bot_page_title": TemplateSpec(0.8, (700, 100, 950, 175), "none"),
+    "hud_bot_icon": TemplateSpec(0.7, (1060, 55, 1180, 100), "white"),  # HUD "บอท" label (not the cloud one, which sits far left)
     "skill_train_button": TemplateSpec(0.8, (1150, 760, 1480, 890), "none"),
     "equip_offer_button": TemplateSpec(0.8, (1000, 600, 1450, 800), "none"),
     "equip_offer_close": TemplateSpec(0.8, (1300, 350, 1450, 480), "white"),
@@ -159,6 +160,10 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "bounty_leave_text": TemplateSpec(0.85, (450, 380, 1150, 460)),
     "bounty_cancel_button": TemplateSpec(0.85, (500, 560, 800, 660)),
     "qi_page_title": TemplateSpec(0.85, (0, 0, 320, 100)),
+    # D59 P1: the "เคล็ดลับ" box of "แนะนำจอมเทพ" (over the Qi page) and the other player's plan page
+    "qi_guide_dialog_text": TemplateSpec(0.85, (450, 500, 1150, 600), "none"),
+    "qi_guide_cancel": TemplateSpec(0.85, (500, 570, 800, 670), "none"),
+    "qi_guide_view_tab": TemplateSpec(0.85, (20, 380, 200, 470), "none"),
     "strong_upgrade_row": TemplateSpec(0.85, (800, 440, 1300, 680)),
     "strong_button_label": TemplateSpec(0.85, (1000, 420, 1250, 620)),
     "qi_upgrade_button": TemplateSpec(0.85, (1100, 700, 1580, 880)),

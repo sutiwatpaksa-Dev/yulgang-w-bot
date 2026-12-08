@@ -206,12 +206,12 @@ class StatusFile:
         "rep_goto_gem": "socket_gem", "rep_goto_farm": "level_farm", "gem_scroll": "socket_gem", "enh_scroll": "enhance", "gem_row": "socket_gem", "gem_plus": "socket_gem", "gem_pick": "socket_gem", "gem_fuse": "socket_gem",
         "enh_row": "enhance", "enh_effect_confirm": "enhance", "enh_press": "enhance",
         "strong_button": "qi_upgrade", "strong_upgrade_row": "qi_upgrade",
-        "qi_slot": "qi_upgrade", "qi_upgrade": "qi_upgrade",
+        "qi_slot": "qi_upgrade", "qi_upgrade": "qi_upgrade", "qi_guide_cancel": "qi_upgrade", "qi_guide_view_back": "qi_upgrade",
         "rep_ready_button": "reputation", "rep_claim_button": "reputation",
         "rep_promote_button": "reputation",
         "red_dot_tab": "skills", "red_dot_tab_2": "skills", "red_dot_slot": "skills",
         "skill_train_button": "skills",
-        "bot_go_now": "bot_page", "bounty_accept": "bounty", "bounty_go": "bounty", "boss_accept": "boss_challenge",
+        "bot_go_now": "bot_page", "bot_open": "bot_page", "bounty_accept": "bounty", "bounty_go": "bounty", "boss_accept": "boss_challenge",
     }
 
     def __init__(self, path: str | Path, clock: Callable[[], float],

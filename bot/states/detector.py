@@ -90,6 +90,8 @@ PRIORITY: list[tuple[str, State]] = [
     ("gem_picker_filter", State.GEM_PICKER),  # the list popup sits over the gem page: first
     ("gem_title", State.GEM_PAGE),
     ("enh_title", State.ENHANCE_PAGE),
+    ("qi_guide_dialog_text", State.QI_GUIDE_DIALOG),  # modal over the Qi page: first
+    ("qi_guide_view_tab", State.QI_GUIDE_VIEW),  # its title "วรยุทธ์" equals our skills page: tab decides
     ("qi_page_title", State.QI_PAGE),
     ("strong_upgrade_row", State.STRONG_POPUP),
     ("reputation_title", State.REPUTATION_PAGE),
@@ -191,6 +193,9 @@ class Detector:
                         tm = self._lib.find(frame, text)
                         if tm is not None:
                             matches[text] = tm
+                    bi = self._lib.find(frame, "hud_bot_icon")  # level mode works through a tip bubble
+                    if bi is not None:
+                        matches["hud_bot_icon"] = bi
                 if state is State.BOT_PAGE:
                     tags = find_recommended_tags(frame)
                     if tags:
@@ -209,6 +214,14 @@ class Detector:
                     bm = self._lib.find(frame, "bounty_cancel_button")
                     if bm is not None:
                         matches["bounty_cancel_button"] = bm
+                if state is State.QI_GUIDE_DIALOG:
+                    cm = self._lib.find(frame, "qi_guide_cancel")
+                    if cm is not None:
+                        matches["qi_guide_cancel"] = cm
+                if state is State.QI_GUIDE_VIEW:
+                    bm = self._lib.find(frame, "menu_back_arrow")
+                    if bm is not None:
+                        matches["menu_back_arrow"] = bm
                 if state is State.ENHANCE_EFFECT:
                     cm = self._lib.find(frame, "enh_effect_confirm")
                     if cm is not None:
@@ -294,7 +307,8 @@ class Detector:
                 # No HP/MP here: a dialog covers the HUD (and the HUD is red-tinted when dead).
                 return Snapshot(state, app=current_app, matches=matches,
                                 exp=self._read_exp(frame, state),
-                                boss_def=self._read_def(frame, state))
+                                boss_def=self._read_def(frame, state),
+                                level=read_level(frame) if state is State.GUIDE_HINT else None)
 
         m = self._lib.find(frame, HUD_TEMPLATE)
         if m is not None:
@@ -309,6 +323,9 @@ class Detector:
             qc = self._lib.find(frame, "quest_done_check")
             if qc is not None:
                 matches["quest_done_check"] = qc
+            bi = self._lib.find(frame, "hud_bot_icon")  # level mode opens the "บอท" page from it
+            if bi is not None:
+                matches["hud_bot_icon"] = bi
             for cat in CATEGORIES:
                 cm = self._lib.find(frame, cat.template)
                 if cm is not None:
