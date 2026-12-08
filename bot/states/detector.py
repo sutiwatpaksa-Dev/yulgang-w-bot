@@ -12,6 +12,7 @@ from bot.vision.def_box import DefStabilizer, read_def_box
 from bot.vision.exp_box import ExpReading, ExpStabilizer, read_exp_box
 from bot.vision.guide import find_guide_bubble
 from bot.vision.guide_text import GuideTextLibrary
+from bot.vision.lock_icon import find_lock_icon
 from bot.vision.templates import Match
 from bot.vision.level import read_level
 from bot.vision.quest_rows import tracked_row_y
@@ -188,6 +189,10 @@ class Detector:
         # `None` is a momentarily unknown focus: trust the screen instead of restarting.
         if current_app is not None and current_app != self._package:
             return Snapshot(State.NOT_RUNNING, app=current_app)
+
+        key = find_lock_icon(frame)  # the lock screen sits on top of everything and dims the rest
+        if key is not None:
+            return Snapshot(State.LOCK_SCREEN, app=current_app, matches={"lock_icon": key})
 
         matches = {}
         for name, state in PRIORITY:

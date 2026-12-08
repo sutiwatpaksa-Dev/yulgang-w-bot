@@ -34,6 +34,7 @@ class State(Enum):
     BOUNTY_PAGE = auto()    # "ประกาศจับ" board: press the first "รับ", then Back
     BOUNTY_DIALOG = auto()  # "ยังมีจำนวนครั้งเควสที่เหลือให้รับ" leave prompt: press ยกเลิก
     STRONG_POPUP = auto()   # "แข็งแกร่ง" popup (active reward / upgrade skills / privilege): press the upgrade row
+    LOCK_SCREEN = auto()    # the game's own lock screen (blue key, "Drag Lock icon to unlock"): drag the key up
     SKIN_PAGE = auto()      # the "สกิน" wardrobe page (a skin item was used): leave with Back
     QI_GUIDE_DIALOG = auto()  # "เคล็ดลับ" box of "แนะนำจอมเทพ": not asked by the bot -> ยกเลิก (D59 P1)
     QI_GUIDE_VIEW = auto()    # another player's Qi plan page (view only): leave with its back arrow

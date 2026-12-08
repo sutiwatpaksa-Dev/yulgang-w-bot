@@ -13,11 +13,14 @@ from bot.tasks.enhance import Enhance
 from bot.tasks.level_farm import LevelFarm
 from bot.tasks.qi_plan import QiPlan
 from bot.tasks.socket_gem import SocketGem
-from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, State, StopApp,
+from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, State, StopApp, Swipe,
                               Tap, Wait, is_in_game)
 
 GAME_LAUNCH_WAIT_S = 30.0  # cold start (logo, announcement) takes a while
 # bubble text template -> the ui_points button the bubble tells us to press
+LOCK_DRAG_MAX = 3  # lock-screen drags in a row without a healthy screen in between -> halt
+LOCK_DRAG_UP = 190  # px the key is dragged up (tested on 4 box phones; 90 px is too short)
+UNLOCK_EXIT_S = 20.0  # a continuous-mode page this soon after a drag is left by the exit tap
 AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> halt
 GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon",
                  "guide_more_text": "more_button", "guide_support_text": "support_tab",
@@ -86,6 +89,8 @@ class Policy:
         self._qi_total = 0
         self._guide_repeats = 0
         self._auto_wakes = 0
+        self._lock_drags = 0  # across wake <-> lock cycles: only a FARMING screen resets it
+        self._unlocked_at: float | None = None
         self._guide_unknown_since: float | None = None
         self._guide_unknown_seen: float | None = None
         self._skills_taps: dict[str, int] = {}
@@ -185,6 +190,10 @@ class Policy:
             self._promo_backs = 0
         if state is not State.AUTO_MODE:
             self._auto_wakes = 0
+        if state is State.FARMING:
+            self._lock_drags = 0
+        if state is State.LOCK_SCREEN:
+            return self._on_lock_screen(snap, now)
         if state is not State.DISCONNECTED:
             self._dc_no_button_since = None
         if state is not State.DUNGEON_RESULT:
@@ -206,10 +215,10 @@ class Policy:
             self._dc_captured.clear()
         if (state is State.AUTO_MODE and self._quest_mode
                 and not self._dungeon_window_active(now)):  # never tap inside the dungeon
-            return self._on_idle_continuous_mode()
+            return self._on_idle_continuous_mode(now)
         if state is State.AUTO_MODE:
             if self._farm_idle_expired(snap, now):
-                return self._on_idle_continuous_mode()
+                return self._on_idle_continuous_mode(now)
         else:
             self._idle_since = None
         if state is not State.JIGSAW:
@@ -437,7 +446,23 @@ class Policy:
     def _quest_mode(self) -> bool:
         return self._cfg.mode == "quest"
 
-    def _on_idle_continuous_mode(self) -> list[Action]:
+    def _on_lock_screen(self, snap: Snapshot, now: float) -> list[Action]:
+        """The game's lock screen (a tap does not wake it): drag the key it shows upwards. Only the
+        quest mode does this (the farm modes treat continuous mode as healthy), never inside a
+        dungeon or boss fight, and at most LOCK_DRAG_MAX times until a FARMING screen is seen."""
+        if not self._quest_mode or self._dungeon_window_active(now):
+            return []
+        key = snap.matches.get("lock_icon")
+        if key is None:
+            return []
+        self._lock_drags += 1
+        if self._lock_drags > LOCK_DRAG_MAX:
+            return [Capture("lock_stuck"),
+                    Halt("dragging the lock key does not bring the game back: check by hand")]
+        self._unlocked_at = now
+        return [Swipe(key.x, key.y, key.x, key.y - LOCK_DRAG_UP, 500, label="lock_drag"), Wait(3.0)]
+
+    def _on_idle_continuous_mode(self, now: float) -> list[Action]:
         """The game drops into its dimmed "continuous mode" when nothing is touched for a while
         (EXP 0/min). That is fine for farming modes, but in quest mode it freezes the quest, so a
         single tap on the field wakes it."""
@@ -445,6 +470,11 @@ class Policy:
         if self._auto_wakes > AUTO_WAKE_MAX:
             return [Capture("auto_mode_stuck"),
                     Halt("tapping the screen does not leave continuous mode: check by hand")]
+        if self._unlocked_at is not None and now - self._unlocked_at < UNLOCK_EXIT_S:
+            # the lock screen was just dragged away: the continuous-mode page under it is left by a
+            # plain tap on the field (a wake_tap would bring the lock screen back)
+            self._unlocked_at = None
+            return [Tap(*self._cfg.point("unlock_exit_tap"), label="unlock_exit"), Wait(1.5)]
         return [Tap(*self._cfg.point("wake_tap"), label="wake_tap"), Wait(1.5)]
 
     def _farm_idle_expired(self, snap: Snapshot, now: float) -> bool:

@@ -29,6 +29,7 @@ DEFAULT_POINTS: dict[str, tuple[int, int]] = {
     "event_popup_close": (1455, 140),    # white X on promo/event banners (not their "ไป" button)
     "load_retry": (940, 618),            # "รับซ้ำ" (retry) on the load-error dialog; NEVER the "ออก" (exit) button
     "wake_tap": (800, 250),              # plain tap on the open field: leaves the idle "continuous mode"
+    "unlock_exit_tap": (200, 235),       # plain tap on the open field right after the lock screen was dragged away: leaves the continuous-mode page behind it
     "event_go": (1262, 355),             # orange "ไป" on the first row of the level-up activity popup
     "dungeon_challenge": (1312, 820),    # "ท้าทาย" on the EXP-dungeon page
     # NOTE (D32): deliberately NO point for the "ยินดีด้วยได้รับ" reward dialog's button ("ปิด" /
