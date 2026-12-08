@@ -26,7 +26,7 @@ have_frames = pytest.mark.skipif(not FRAMES.is_dir(), reason="tests/frames not p
 HITS = {
     "boss_result_title": {"boss_result1"},
     "boss_fight_title": {"boss_fight1"},
-    "boss_page_def_label": {"boss_page1", "boss_page_def32_51", "th_boss_def191_391"},
+    "boss_page_def_label": {"boss_page1", "boss_page_def32_51", "th_boss_def191_391", "th_boss_def32_50"},
     "guide_boss_text": {"boss_guide1"},
     # the same popup also opens over the character screen (menu1: "ใส่อุปกรณ์ทันที (4)")
     "equip_offer_button": {"boss_result1", "menu1"},

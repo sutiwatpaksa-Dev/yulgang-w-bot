@@ -25,7 +25,7 @@ def glyphs():
 
 
 def test_def_glyph_set_is_the_four_digits_with_samples(glyphs):
-    assert sorted(glyphs) == [1, 2, 3, 4, 5, 7, 8, 9]  # no samples yet of 0, 6
+    assert sorted(glyphs) == [0, 1, 2, 3, 4, 5, 7, 8, 9]  # no samples yet of 6
     assert all(t.shape == (DEF_SPEC.canvas_h, DEF_SPEC.canvas_w) for t in glyphs.values())
     assert (DEF_SPEC.canvas_w, DEF_SPEC.canvas_h) == (18, 28)
 
@@ -122,3 +122,10 @@ def test_boss_page_reads_191_and_391_after_the_digit_9_was_added():
         pytest.skip("frame not present locally")
     assert read_def_box(load("th_boss_def191_391")) == (191, 391)
     assert read_def_box(load("boss_page_def32_51")) == (32, 51)  # the other frames read the same
+
+
+def test_def_box_reads_the_zero_digit_from_the_fresh4_frame():
+    """2026-12-08: DEF 32 / 50 halted fresh4 (no template for the digit 0)."""
+    if not (FRAMES / "th_boss_def32_50.png").is_file():
+        pytest.skip("frame missing")
+    assert read_def_box(load("th_boss_def32_50")) == (32, 50)

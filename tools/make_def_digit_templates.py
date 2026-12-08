@@ -28,6 +28,7 @@ TRUTH = {  # frame -> (recommended DEF, our DEF)
     "boss_page1": (87, 114),
     "boss_page_def32_51": (32, 51),  # fresh2, 2026-12-02: adds the digits 2, 3, 5
     "th_boss_def191_391": (191, 391),  # fresh3, 2026-12-04: adds the digit 9
+    "th_boss_def32_50": (32, 50),  # fresh4, 2026-12-08: adds the digit 0
 }
 
 

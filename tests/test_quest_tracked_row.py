@@ -72,4 +72,4 @@ def test_equip_guide_bubble_taps_the_equipment_icon():
     assert snap.state == State.GUIDE_HINT and "guide_equip_text" in snap.matches
     pol, cfg = _policy()
     taps = [a for a in pol.decide(snap) if isinstance(a, Tap)]
-    assert [(t.x, t.y, t.label) for t in taps] == [(1553, 668, "equip_button")]
+    assert [(t.x, t.y, t.label) for t in taps] == [(1553, 668, "gear_icon")]
