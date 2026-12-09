@@ -43,6 +43,8 @@ def test_route_table():
     p = r("POST", "/api/instances/2/start")
     assert (p.name, p.index, p.action) == ("instance_action", 2, "start")
     assert r("POST", "/api/stop_all").name == "stop_all"
+    assert r("POST", "/api/start_all").name == "start_all"
+    assert r("GET", "/api/start_all") is None
     assert r("POST", "/api/clear_abort").name == "clear_abort"
     for m, path in [("GET", "/../etc/passwd"), ("GET", "/static/../x"), ("GET", "/app.js/"),
                     ("GET", "//app.js"), ("GET", "/api/log/x"), ("GET", "/api/log/2/3"),
@@ -71,6 +73,13 @@ class FakeService:
 
     def is_allowed(self, i):
         return i in (0, 2)
+
+    def add_options(self):
+        return {"serials": ["S1"], "bot_configs": [], "next_index": 11}
+
+    def add_screen(self, body):
+        self.cmds.append({"action": "add_screen", "body": body})
+        return self.reply
 
     def log_tail(self, i, n):
         return [f"line{k}" for k in range(min(n, 3))]
@@ -357,3 +366,27 @@ def test_real_static_files_are_safe():
         assert "http://" not in text and "https://" not in text  # no CDN, no external fetch
     assert "style=" not in html  # the CSP forbids inline style attributes
     assert "<script" in html and "app.js" in html
+
+
+# ---- add screen ------------------------------------------------------------------------------------------
+
+def test_add_screen_routes():
+    assert web.route("GET", "/api/add_screen/options").name == "add_options"
+    assert web.route("POST", "/api/add_screen").name == "add_screen"
+    assert web.route("GET", "/api/add_screen") is None
+
+
+def test_add_screen_options_and_post(srv):
+    r, out = req(srv, "GET", "/api/add_screen/options")
+    assert r.status == 200 and json.loads(out)["serials"] == ["S1"]
+    body = {"index": 43, "label": "box43", "serial": "S1", "bot_config": "config/bot.box.local.yaml"}
+    r, out = post(srv, "/api/add_screen", body)
+    assert r.status == 200 and srv.svc.cmds[-1] == {"action": "add_screen", "body": body}
+    srv.svc.reply = (False, "index_taken")
+    r, out = post(srv, "/api/add_screen", body)
+    assert r.status == 409 and json.loads(out)["reason"] == "index_taken"
+
+
+def test_add_screen_needs_token(srv):
+    assert post(srv, "/api/add_screen", {}, token=False)[0].status == 403
+    assert srv.svc.cmds == []

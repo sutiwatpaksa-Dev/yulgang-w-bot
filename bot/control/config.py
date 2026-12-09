@@ -84,6 +84,7 @@ class ControlConfig:
     hung_grace_s: float = 30.0
     boot_timeout_s: float = 180.0
     stop_grace_s: float = 60.0
+    source_path: str = ""  # the control yaml this config was loaded from (the panel's add-screen writes it)
     adb_exe: str = ""   # adb taken from the bot configs (needed when no LDPlayer is configured)
 
     # ---- derived -----------------------------------------------------------------------------
@@ -330,4 +331,5 @@ def load_control_config(path: str | Path, repo_root: str | Path | None = None) -
         intervals=intervals, halt_rate_per_h=halt, disconnect_storm_n=storm["n"],
         disconnect_storm_window_s=float(storm["window_s"]), launch_prefix=tuple(prefix),
         backoff_min_s=float(bmin), backoff_max_s=float(bmax), hung_grace_s=float(hung),
-        boot_timeout_s=float(boot), stop_grace_s=float(stopg), adb_exe=adb_exe)
+        boot_timeout_s=float(boot), stop_grace_s=float(stopg), adb_exe=adb_exe,
+        source_path=str(p))

@@ -100,6 +100,7 @@
           toast(reasonText(j.reason || ('HTTP ' + r.status)));
         }
         refresh();
+        return j;
       });
     }).catch(function () { toast('ติดต่อแผงไม่ได้'); });
   }
@@ -400,9 +401,69 @@
     Object.keys(STATE_TH).forEach(function (k) {
       if (st.counts && st.counts[k]) { parts.push(STATE_TH[k] + ' ' + st.counts[k]); }
     });
+    var sa = st.start_all;
+    if (sa) {
+      var sk = Object.keys(sa.skipped).map(function (k) { return (REASON_TH[k] || k) + ' ' + sa.skipped[k]; });
+      parts.push('เริ่มทั้งหมดล่าสุด: ' + sa.started + ' จอ' + (sk.length ? ' ข้าม ' + sk.join(', ') : ''));
+    }
     $('summary').textContent = parts.join(' · ');
-    var need = (st.instances || []).some(function (r) { return r.state === 'needs_human'; });
-    document.title = need ? '(!) Yulgang' : 'Yulgang';
+  }
+
+  var acked = {};     // index -> problem key the user acknowledged
+  var seenCritical = {};
+  var PROBLEM_TH = {needs_human: 'ต้องให้คนดู', failed: 'config ผิด', hung: 'ค้าง', halt: 'บอทหยุดรอคนดู',
+                    driver_failure: 'คุมอุปกรณ์ไม่ได้', backoff: 'กำลังรีสตาร์ท', no_signal: 'ไม่มีความคืบหน้า',
+                    stalled: 'ค้าง', no_progress: 'ไม่มีความคืบหน้า', state_stuck: 'ติดหน้าเดิม',
+                    disconnected: 'หลุดการเชื่อมต่อ', maintenance: 'เซิร์ฟเวอร์ปิดปรับปรุง'};
+  function problemKey(r) { return r.problem.kind + '|' + (r.last_alert || '') + '|' + (r.restarts || 0); }
+  function beep() {
+    try {
+      var ac = new (window.AudioContext || window.webkitAudioContext)();
+      var o = ac.createOscillator(); o.frequency.value = 880; o.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + 0.25);
+    } catch (e) { /* no audio: the bar still shows */ }
+  }
+  function renderAttention(st) {
+    var rows = (st.instances || []).filter(function (r) { return r.problem; });
+    rows.sort(function (a, b) {
+      return (a.problem.level === 'critical' ? 0 : 1) - (b.problem.level === 'critical' ? 0 : 1) || a.index - b.index;
+    });
+    var shown = rows.filter(function (r) { return acked[r.index] !== problemKey(r); });
+    var ul = $('att-list');
+    ul.textContent = '';
+    $('attention').classList.toggle('hidden', shown.length === 0);
+    var newCritical = false;
+    shown.forEach(function (r) {
+      var li = el('li', r.problem.level);
+      li.appendChild(el('span', 'lvl', r.problem.level === 'critical' ? '●' : '▲'));
+      li.appendChild(el('strong', null, r.label));
+      li.appendChild(el('span', null, PROBLEM_TH[r.problem.kind] || r.problem.kind));
+      var b = el('button', 'btn', 'รับทราบ');
+      b.type = 'button';
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); acked[r.index] = problemKey(r); renderAttention(lastState); });
+      li.appendChild(b);
+      li.addEventListener('click', function () {
+        var c = cards[r.index];
+        if (c) { c.root.scrollIntoView({behavior: 'smooth', block: 'center'}); c.root.classList.add('flash');
+                 setTimeout(function () { c.root.classList.remove('flash'); }, 2000); }
+      });
+      ul.appendChild(li);
+      if (r.problem.level === 'critical' && seenCritical[r.index] !== problemKey(r)) { newCritical = true; }
+      if (r.problem.level === 'critical') { seenCritical[r.index] = problemKey(r); }
+    });
+    var crit = shown.filter(function (r) { return r.problem.level === 'critical'; }).length;
+    $('att-title').textContent = 'ต้องดู ' + shown.length + ' จอ' + (crit ? ' (วิกฤต ' + crit + ')' : '');
+    document.title = shown.length ? '(' + shown.length + ') ต้องดู · Yulgang' : 'Yulgang';
+    if (newCritical && $('att-sound').checked) { beep(); }
+    // problem cards float to the top of the list, the rest keep index order
+    var box = $('cards');
+    var order = (st.instances || []).slice().sort(function (a, b) {
+      return (b.problem ? 1 : 0) - (a.problem ? 1 : 0) || a.index - b.index;
+    });
+    order.forEach(function (r) {
+      var c = cards[r.index];
+      if (c) { c.root.classList.toggle('has-problem', !!r.problem); box.appendChild(c.root); }
+    });
   }
 
   function renderAlerts(list) {
@@ -432,6 +493,7 @@
       updateCard(cards[row.index], row);
     });
     renderAlerts(st.alerts || []);
+    renderAttention(st);
   }
 
   var offline = false;
@@ -447,6 +509,66 @@
       offline = true;
     });
   }
+
+  var ADD_REASON_TH = {
+    bad_index: 'ช่อง (index) ต้องเป็นเลข 10 ขึ้นไป', index_taken: 'ช่องนี้ลงทะเบียนแล้ว',
+    bad_label: 'ชื่อต้องเป็นตัวอักษร/ตัวเลข/_/- 1–20 ตัว', label_taken: 'ชื่อนี้ถูกใช้แล้ว',
+    bad_serial: 'เลือก serial', serial_taken: 'serial นี้ลงทะเบียนแล้ว',
+    serial_not_connected: 'adb ไม่เห็นเครื่องนี้แล้ว', bad_bot_config: 'config บอทไม่ถูกต้อง',
+    bad_modes: 'โหมดไม่ถูกต้อง', too_many: 'จำนวนเครื่องเต็ม', adb_unavailable: 'อ่าน adb ไม่ได้',
+    config_invalid: 'config ใหม่ใช้ไม่ได้ (ไม่ได้บันทึก)', write_failed: 'บันทึกไฟล์ไม่ได้',
+    bad_request: 'คำขอไม่ถูกต้อง'
+  };
+  Object.keys(ADD_REASON_TH).forEach(function (k) { if (!REASON_TH[k]) { REASON_TH[k] = ADD_REASON_TH[k]; } });
+  function fieldRow(label, node) {
+    var l = el('label', null, label + ' ');
+    l.appendChild(node);
+    return l;
+  }
+  function openAddScreen() {
+    var box = $('add-box'), form = $('add-form'), msg = $('add-msg');
+    box.classList.remove('hidden');
+    form.textContent = '';
+    msg.textContent = 'กำลังอ่านรายการจาก adb…';
+    api('GET', '/api/add_screen/options').then(function (r) { return r.json(); }).then(function (o) {
+      if (!o.serials) { msg.textContent = 'อ่าน adb ไม่ได้ (ตรวจ adb_path และสายต่อ)'; return; }
+      if (!o.serials.length) { msg.textContent = 'ไม่พบเครื่องใหม่ที่ยังไม่ลงทะเบียน'; return; }
+      if (!o.bot_configs.length) { msg.textContent = 'ไม่พบ config/bot.box*.yaml'; return; }
+      msg.textContent = 'หลังบันทึกต้องปิดแล้วเปิดแผงใหม่ การ์ดของจอใหม่ถึงจะขึ้น';
+      var serial = el('select'), cfgSel = el('select');
+      o.serials.forEach(function (s) { var op = el('option', null, s); op.value = s; serial.appendChild(op); });
+      o.bot_configs.forEach(function (s) { var op = el('option', null, s); op.value = s; cfgSel.appendChild(op); });
+      var idx = el('input'); idx.type = 'number'; idx.min = 10; idx.value = o.next_index;
+      var lab = el('input'); lab.type = 'text'; lab.maxLength = 20; lab.value = 'box' + o.next_index;
+      idx.addEventListener('input', function () { lab.value = 'box' + idx.value; });
+      var modes = {};
+      var mrow = el('span');
+      o.modes.forEach(function (m) {
+        var cb = el('input'); cb.type = 'checkbox'; cb.checked = o.default_modes.indexOf(m) >= 0;
+        modes[m] = cb;
+        var l = el('label', null, m); l.insertBefore(cb, l.firstChild); mrow.appendChild(l);
+      });
+      var save = el('button', 'btn', 'บันทึก'); save.type = 'button';
+      var cancel = el('button', 'btn', 'ยกเลิก'); cancel.type = 'button';
+      cancel.addEventListener('click', function () { box.classList.add('hidden'); });
+      save.addEventListener('click', function () {
+        var chosen = Object.keys(modes).filter(function (m) { return modes[m].checked; });
+        if (!window.confirm('เพิ่ม ' + lab.value + ' (ช่อง ' + idx.value + ') = serial ' + serial.value + ' ? ตรวจชื่อตัวละครแล้วใช่ไหม')) { return; }
+        post('/api/add_screen', {index: parseInt(idx.value, 10), label: lab.value, serial: serial.value,
+                                  bot_config: cfgSel.value, modes: chosen}).then(function (j) {
+          if (j && j.ok) { msg.textContent = 'เพิ่มแล้ว: ปิดหน้าต่าง Yulgang Control แล้วเปิดใหม่เพื่อให้การ์ดโผล่'; form.textContent = ''; }
+        });
+      });
+      [fieldRow('serial', serial), fieldRow('ช่อง', idx), fieldRow('ชื่อ', lab), fieldRow('config', cfgSel),
+       fieldRow('โหมด', mrow), save, cancel].forEach(function (n) { form.appendChild(n); });
+    }).catch(function () { msg.textContent = 'ติดต่อแผงไม่ได้'; });
+  }
+  $('add-screen').addEventListener('click', openAddScreen);
+
+  $('start-all').addEventListener('click', function () {
+    var n = (lastState && lastState.instances || []).filter(function (r) { return r.index !== 0 && !r.can.start; }).length;
+    if (window.confirm('เริ่มบอท ' + n + ' จอ (ไม่รวมบัญชีหลัก) ทยอยเริ่มทีละจอ?')) { post('/api/start_all', {}); }
+  });
 
   $('stop-all').addEventListener('click', function () {
     if (window.confirm('หยุดบอททุกตัวอย่างนุ่มนวล?')) { post('/api/stop_all', {}); }

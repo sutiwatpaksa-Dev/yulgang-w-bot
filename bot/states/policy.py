@@ -49,7 +49,6 @@ _DISMISS: dict[State, tuple[str, float]] = {
     State.ANNOUNCEMENT: ("announcement_close", 1.5),
     State.LOGIN_ENTER: ("enter_game", 5.0),
     State.CHAR_SELECT: ("char_enter", 10.0),
-    State.POPUP_QUICKUSE: ("quickuse_close", 1.0),
     State.CUTSCENE: ("cutscene_skip", 2.0),
 }
 
@@ -151,6 +150,7 @@ class Policy:
         self._mount_cycles = 0
         self._mount_step = 0  # 0 = next tap picks the animal, 1 = next tap is the choose button
         self._fate_taps = 0  # consecutive faction fate-button taps
+        self._quickuse_backs = 0  # Back presses while the popup shows no X and no button
         self._quickuse_taps = 0  # consecutive "ใช้" taps on the quick-use popup
         self._login_taps = 0  # consecutive enter-game taps; any other screen resets it
         self._create_taps: dict[State, int] = {}  # taps per creation page; leaving creation clears it
@@ -234,6 +234,7 @@ class Policy:
             self._login_taps = 0
         if state is not State.POPUP_QUICKUSE:
             self._quickuse_taps = 0
+            self._quickuse_backs = 0
         if state is not State.CHOICE_REQUIRED:
             self._fate_taps = 0
         if state is not State.USE_MORE:
@@ -333,6 +334,15 @@ class Policy:
                     and self._quickuse_taps < self._cfg.quickuse_use_max):
                 self._quickuse_taps += 1
                 return [Tap(use.x, use.y, label="quickuse_use"), Wait(1.5)]
+            # D24: close it with the X found on this frame, never a remembered point
+            close = snap.matches.get("quickuse_close_x")
+            if close is not None:
+                return [Tap(close.x, close.y, label="quickuse_close"), Wait(1.0)]
+            self._quickuse_backs += 1
+            if self._quickuse_backs > 3:
+                return [Capture("quickuse_no_button"),
+                        Halt("the quick-use popup shows no X and no use button: look at the capture")]
+            return [Back(), Wait(1.0)]
         if state in _DISMISS:
             button, wait = _DISMISS[state]
             return [Tap(*self._cfg.point(button), label=button), Wait(wait)]

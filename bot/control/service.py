@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Callable
 
 from bot.config import TASKS, ConfigError, default_tasks
-from bot.control import files
+from bot.control import addscreen, files
 from bot.fleet.errors import FleetConfigError, FleetError
 
 log = logging.getLogger("bot.control")
@@ -29,7 +29,11 @@ LOG_MAX_LINES = 200
 STARTABLE = frozenset({"idle", "stopped", "needs_human", "failed"})
 STOPPABLE = frozenset({"running", "hung", "queued", "backoff", "booting"})
 LIVE = frozenset({"running", "hung"})
-ACTIONS = ("start", "stop", "restart", "stop_all", "clear_abort")
+ACTIONS = ("start", "stop", "restart", "stop_all", "start_all", "clear_abort")
+WARN_WINDOW_S = 15 * 60
+CRITICAL_STATES = frozenset({"needs_human", "failed", "hung"})
+CRITICAL_ALERTS = frozenset({"halt", "driver_failure"})
+WARN_ALERTS = frozenset({"no_signal", "stalled", "no_progress", "state_stuck", "disconnected", "maintenance"})
 CONFLICT = {0: 1, 1: 0}  # 1 is a clone of the main account (0): never both
 
 
@@ -78,16 +82,41 @@ def preflight(i, cmd: dict, view: dict) -> str | None:
     return None
 
 
+def classify_problem(row: dict, newest_alert: dict | None, now_wall: float) -> dict | None:
+    """Per-screen problem for the "needs a look" bar (docs/panel-overview-design.md §3).
+
+    critical: the bot needs a human (state or last alert); warn: recent trouble the bot may recover from.
+    `newest_alert` is the newest alerts.log entry of this screen; only that one counts (a later
+    back_online clears an earlier disconnect)."""
+    state = row["state"]
+    if state in CRITICAL_STATES:
+        return {"level": "critical", "kind": state, "text": state}
+    if row.get("last_alert") in CRITICAL_ALERTS:
+        return {"level": "critical", "kind": row["last_alert"], "text": row["last_alert"]}
+    if newest_alert is not None and newest_alert.get("kind") in WARN_ALERTS:
+        try:
+            age = now_wall - datetime.strptime(newest_alert["at"][:19], "%Y-%m-%d %H:%M:%S").timestamp()
+        except (ValueError, KeyError):
+            age = None
+        if age is not None and age <= WARN_WINDOW_S:
+            return {"level": "warn", "kind": newest_alert["kind"], "text": newest_alert.get("text", "")}
+    if state == "backoff":
+        return {"level": "warn", "kind": "backoff", "text": "backoff"}
+    return None
+
+
 class ControlService:
     def __init__(self, cfg, orch, *, free_ram: Callable[[], int | None],
                  emu_reader: Callable[[], dict], proc_scanner: Callable[[], list],
                  clock: Callable[[], float] = time.monotonic,
-                 wall: Callable[[], float] = time.time):
+                 wall: Callable[[], float] = time.time,
+                 adb_devices: Callable[[], set] | None = None):
         self._cfg = cfg
         self._orch = orch
         self._free_ram = free_ram
         self._emu_reader = emu_reader
         self._scan = proc_scanner
+        self._adb_devices = adb_devices or (lambda: (_ for _ in ()).throw(RuntimeError("no adb")))
         self._clock = clock
         self._wall = wall
         self._lock = threading.RLock()
@@ -99,6 +128,7 @@ class ControlService:
         self._alerts: list = []
         self._due = {"ram": None, "emu": None, "proc": None}
         self._notes: dict = {}
+        self._start_all: dict | None = None
         self._snap: list = orch.snapshot()
         self._aborted = None
         self._statuses: dict = {}
@@ -128,6 +158,14 @@ class ControlService:
     def capture_path(self, i: int):
         return files.latest_capture(self._cfg.paths.captures_dir(self._cfg.check_allowed(i)))
 
+    def add_options(self) -> dict:
+        return addscreen.options(self._cfg, self._adb_devices)
+
+    def add_screen(self, body) -> tuple:
+        """Write a new box phone into the control yaml (takes effect after a panel restart)."""
+        with self._lock:
+            return addscreen.add_screen(self._cfg, self._adb_devices, body)
+
     # ---- commands --------------------------------------------------------------------------------------
     def submit(self, cmd) -> tuple:
         """-> (ok, reason). Accepted commands run on the orchestrator thread (drain)."""
@@ -136,6 +174,8 @@ class ControlService:
         action = cmd["action"]
         i = cmd.get("index")
         with self._lock:
+            if action == "start_all" and self._aborted:
+                return False, "aborted"
             if action in ("start", "stop", "restart"):
                 if isinstance(i, int) and i in self._pending:
                     return False, "busy"
@@ -203,6 +243,8 @@ class ControlService:
                 for j in self._cfg.active:
                     if self._cfg.is_allowed(j):
                         self._orch.request_stop_instance(j)
+            elif action == "start_all":
+                self._start_all_screens()
             elif action == "clear_abort":
                 self._orch.clear_abort()
         except (FleetConfigError, ConfigError):
@@ -210,6 +252,31 @@ class ControlService:
             log.warning("could not start an instance: its bot config is invalid")
         except FleetError as e:
             log.warning("command refused by the orchestrator (%s)", e.kind)
+
+    def _start_all_screens(self) -> None:
+        """Queue every screen that may start now, each through the same preflight as its own Start
+        button. Instance 0 (the main account) is never started in bulk. The orchestrator's own
+        stagger_s / max_parallel spread the actual launches."""
+        with self._lock:
+            view = self._view()
+        started, skipped = 0, {}
+        for j in self._cfg.active:
+            if j == 0 or not self._cfg.is_allowed(j):
+                continue
+            reason = preflight(j, {"action": "start"}, view)
+            if reason is None:
+                try:
+                    self._notes.pop(j, None)
+                    self._orch.request_start(j, None)
+                    started += 1
+                    continue
+                except (FleetConfigError, ConfigError):
+                    self._notes[j] = "bad_config"
+                    reason = "bad_config"
+                except FleetError as e:
+                    reason = e.kind
+            skipped[reason] = skipped.get(reason, 0) + 1
+        self._start_all = {"started": started, "skipped": skipped}
 
     # ---- sampling (background thread) --------------------------------------------------------------------
     def sample(self) -> None:
@@ -320,6 +387,12 @@ class ControlService:
                 "char_class": (self._cfg.declared_class(i) if hasattr(self._cfg, "declared_class") else None),
                 "note": self._notes.get(i), "can": can,
                 "summary": self._summaries.get(i)})
+        newest = {}
+        for a in self._alerts:  # newest first: the first one seen per source wins
+            newest.setdefault(a.get("source"), a)
+        now_wall = self._wall()
+        for row in rows:
+            row["problem"] = classify_problem(row, newest.get(row["label"]), now_wall)
         warnings = []
         if self._ram is None:
             warnings.append("ram_unreadable")
@@ -331,5 +404,5 @@ class ControlService:
             "free_ram_mb": self._ram, "abort_ram_mb": self._cfg.min_free_ram_mb,
             "aborted": self._aborted, "foreign": view["foreign"],
             "fleet_cli": any(p.kind == "fleet_cli" for p in self._procs),
-            "warnings": warnings, "counts": counts, "instances": rows,
+            "warnings": warnings, "start_all": self._start_all, "counts": counts, "instances": rows,
             "alerts": list(self._alerts)}

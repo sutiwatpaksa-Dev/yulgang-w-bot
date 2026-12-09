@@ -322,3 +322,118 @@ def test_tasks_validated_by_preflight():
     assert preflight(2, start(tasks={"reputation": False}), view()) is None
     for bad in ({"nope": True}, {"reputation": "yes"}, ["reputation"]):
         assert preflight(2, start(tasks=bad), view()) == "bad_tasks"
+
+
+# ---- A: per-screen problem level (docs/panel-overview-design.md §3) --------------------------------
+
+def _problem(r):
+    return r.svc.state()["instances"][0]["problem"]
+
+
+def _write_alert(r, kind, age_s):
+    from datetime import datetime
+    d = r.cfg.paths.logs_dir(2)
+    d.mkdir(parents=True, exist_ok=True)
+    at = datetime.fromtimestamp(r.clock.wall() - age_s).strftime("%Y-%m-%d %H:%M:%S,000")
+    with open(d / "alerts.log", "a", encoding="utf-8") as f:
+        f.write(f"{at} {kind} | text of {kind}\n")
+    r.clock.advance(10)
+    r.svc.sample()
+    r.svc.drain()
+
+
+@pytest.mark.parametrize("state", ["needs_human", "failed", "hung"])
+def test_problem_critical_by_state(tmp_path, state):
+    r = Rig(tmp_path, states={2: state})
+    p = _problem(r)
+    assert p["level"] == "critical" and p["kind"] == state
+
+
+@pytest.mark.parametrize("kind", ["halt", "driver_failure"])
+def test_problem_critical_by_last_alert(tmp_path, kind):
+    r = Rig(tmp_path, states={2: "running"})
+    r.orch.rows[2]["last_alert"] = kind
+    r.svc.drain()
+    assert _problem(r)["level"] == "critical"
+
+
+def test_problem_none_when_healthy(tmp_path):
+    r = Rig(tmp_path, states={2: "running"})
+    assert _problem(r) is None
+    r2 = Rig(tmp_path / "b", states={2: "idle"})
+    assert _problem(r2) is None  # not started is not a problem
+
+
+def test_problem_warn_backoff(tmp_path):
+    r = Rig(tmp_path, states={2: "backoff"})
+    assert _problem(r)["level"] == "warn"
+
+
+@pytest.mark.parametrize("kind", ["no_signal", "stalled", "no_progress", "state_stuck", "disconnected", "maintenance"])
+def test_problem_warn_recent_alert(tmp_path, kind):
+    r = Rig(tmp_path, states={2: "running"})
+    _write_alert(r, kind, 60)
+    p = _problem(r)
+    assert p["level"] == "warn" and p["kind"] == kind and kind in p["text"] or p["text"]
+
+
+def test_problem_warn_alert_expires_after_15_minutes(tmp_path):
+    r = Rig(tmp_path, states={2: "running"})
+    _write_alert(r, "no_signal", 16 * 60)
+    assert _problem(r) is None
+
+
+def test_problem_cleared_by_newer_back_online(tmp_path):
+    r = Rig(tmp_path, states={2: "running"})
+    _write_alert(r, "disconnected", 120)
+    _write_alert(r, "back_online", 30)
+    assert _problem(r) is None
+
+
+# ---- B: start all (docs/panel-overview-design.md §4) -------------------------------------------------
+
+def test_start_all_queues_every_startable_screen_but_never_main(tmp_path):
+    r = Rig(tmp_path, indexes=(0, 2, 5), emus={0: True, 2: True, 5: True})
+    assert r.svc.submit({"action": "start_all"}) == (True, None)
+    assert r.orch.calls == []
+    r.svc.drain()
+    assert sorted(c[1] for c in r.orch.calls if c[0] == "start") == [2, 5]
+    assert r.svc.state()["start_all"] == {"started": 2, "skipped": {}}
+
+
+def test_start_all_skips_busy_and_refused_with_reasons(tmp_path):
+    r = Rig(tmp_path, indexes=(2, 5, 6), states={5: "running"}, emus={2: True, 5: True, 6: False})
+    r.svc.submit({"action": "start_all"})
+    r.svc.drain()
+    assert [c[1] for c in r.orch.calls if c[0] == "start"] == [2]
+    assert r.svc.state()["start_all"] == {"started": 1, "skipped": {"busy": 1, "emulator_not_running": 1}}
+
+
+def test_start_all_refused_when_aborted_or_low_ram(tmp_path):
+    r = Rig(tmp_path, indexes=(2,))
+    r.orch.aborted = "low_ram"
+    r.svc.drain()
+    assert r.svc.submit({"action": "start_all"}) == (False, "aborted")
+    r2 = Rig(tmp_path / "b", indexes=(2,), ram=100)
+    r2.svc.submit({"action": "start_all"})
+    r2.svc.drain()
+    assert r2.orch.calls == []
+    assert r2.svc.state()["start_all"]["skipped"] == {"low_ram": 1}
+
+
+def test_stop_all_also_clears_queued_screens(tmp_path):
+    r = Rig(tmp_path, indexes=(2, 5))
+    r.svc.submit({"action": "start_all"})
+    r.svc.drain()
+    r.svc.submit({"action": "stop_all"})
+    r.svc.drain()
+    assert {c[1] for c in r.orch.calls if c[0] == "stop"} == {2, 5}
+
+
+# ---- C: add screen through the service -----------------------------------------------------------------
+
+def test_service_add_screen_refuses_without_adb(tmp_path):
+    r = Rig(tmp_path)
+    assert r.svc.add_options()["serials"] is None
+    ok, reason = r.svc.add_screen({"index": 43, "label": "b", "serial": "S", "bot_config": "x"})
+    assert not ok

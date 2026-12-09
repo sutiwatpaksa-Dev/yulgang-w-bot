@@ -14,9 +14,24 @@
     <span id="ram" class="chip">RAM ว่าง: —</span>
     <span id="summary" class="summary"></span>
   </div>
-  <button id="stop-all" class="btn danger" type="button">หยุดทั้งหมด</button>
+  <div class="top-right">
+    <button id="start-all" class="btn" type="button">เริ่มทั้งหมด</button>
+    <button id="add-screen" class="btn" type="button">เพิ่มหน้าจอ</button>
+    <button id="stop-all" class="btn danger" type="button">หยุดทั้งหมด</button>
+  </div>
 </header>
 
+<section id="attention" class="attention hidden" aria-label="ต้องดู">
+  <div class="att-head"><strong id="att-title">ต้องดู</strong>
+    <label class="muted"><input type="checkbox" id="att-sound" checked> เสียงเตือน</label></div>
+  <ul id="att-list" class="att-list"></ul>
+</section>
+<section id="add-box" class="add-box hidden" aria-label="เพิ่มหน้าจอ">
+  <h2>เพิ่มหน้าจอ (box phone)</h2>
+  <p class="muted">เลือกเครื่องที่ adb เห็นแต่ยังไม่ลงทะเบียน ตรวจชื่อตัวละครให้ตรงกับช่องก่อนบันทึก</p>
+  <div id="add-form" class="add-form"></div>
+  <p id="add-msg" class="muted"></p>
+</section>
 <div id="banners" class="banners"></div>
 <div id="toast" class="toast hidden" role="status"></div>
 

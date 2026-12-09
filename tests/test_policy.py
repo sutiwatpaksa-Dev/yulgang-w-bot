@@ -47,7 +47,6 @@ def fail_restart(p):
     (State.ANNOUNCEMENT, "announcement_close"),
     (State.LOGIN_ENTER, "enter_game"),
     (State.CHAR_SELECT, "char_enter"),
-    (State.POPUP_QUICKUSE, "quickuse_close"),
     (State.CUTSCENE, "cutscene_skip"),
 ])
 def test_blocking_screens_are_dismissed_with_their_button(state, point):
@@ -817,21 +816,52 @@ def test_quickuse_taps_the_matched_use_button():
     assert taps(out) == [(1201, 650)]
 
 
-def test_quickuse_without_the_button_falls_back_to_the_close_point():
+X = Match(1355, 423, 0.95)
+
+
+def quickuse_x(use=True, x=X):
+    m = {"quickuse_close_x": x}
+    if use:
+        m["quickuse_use_button"] = Match(1235, 656, 0.99)
+    return Snapshot(State.POPUP_QUICKUSE, matches=m)
+
+
+def test_quickuse_closes_with_the_matched_x_never_the_remembered_point():  # D24
     p, cfg, _ = make()
-    assert taps(p.decide(snap(State.POPUP_QUICKUSE))) == [cfg.point("quickuse_close")]
+    assert taps(p.decide(quickuse_x(use=False, x=Match(1290, 400, 0.95)))) == [(1290, 400)]
 
 
-def test_quickuse_use_is_capped_then_closes_instead():
+def test_quickuse_without_x_or_button_presses_back_not_a_remembered_point():
+    p, cfg, _ = make()
+    out = p.decide(snap(State.POPUP_QUICKUSE))
+    assert taps(out) == [] and any(isinstance(a, Back) for a in out)
+
+
+def test_quickuse_gives_up_after_three_backs():
+    p, cfg, _ = make()
+    outs = [p.decide(snap(State.POPUP_QUICKUSE)) for _ in range(4)]
+    assert all(any(isinstance(a, Back) for a in o) for o in outs[:3])
+    assert any(isinstance(a, Halt) for a in outs[3]) and any(isinstance(a, Capture) for a in outs[3])
+
+
+def test_quickuse_backs_restart_when_the_screen_changes():
+    p, cfg, _ = make()
+    for _ in range(3):
+        p.decide(snap(State.POPUP_QUICKUSE))
+    p.decide(snap(State.FARMING))
+    assert any(isinstance(a, Back) for a in p.decide(snap(State.POPUP_QUICKUSE)))
+
+
+def test_quickuse_use_is_capped_then_closes_with_the_x_instead():
     p, cfg, _ = make(quickuse_use_max=2)
-    assert len(taps(p.decide(quickuse()))) == 1
-    assert len(taps(p.decide(quickuse()))) == 1
-    assert taps(p.decide(quickuse())) == [cfg.point("quickuse_close")]
+    assert taps(p.decide(quickuse_x())) == [(1235, 656)]
+    assert taps(p.decide(quickuse_x())) == [(1235, 656)]
+    assert taps(p.decide(quickuse_x())) == [(1355, 423)]
 
 
 def test_quickuse_use_can_be_switched_off():
     p, cfg, _ = make(quickuse_use=False)
-    assert taps(p.decide(quickuse())) == [cfg.point("quickuse_close")]
+    assert taps(p.decide(quickuse_x())) == [(1355, 423)]
 
 
 def test_quickuse_cap_restarts_when_the_screen_changes():
@@ -1238,3 +1268,29 @@ def test_green_check_outranks_a_category_row():
     s = Snapshot(State.FARMING, matches={"quest_done_check": Match(331, 400, 0.99),
                                          "qcat_exp_dungeon": Match(100, 386, 0.99)})
     assert taps(p.decide(s)) == [(cfg.point("quest_panel")[0], 400)]
+
+
+# ---- quick-use popup: the X found on the frame (real frames) ----------------------------------------
+
+def test_real_quickuse_frames_give_the_x_match():
+    from pathlib import Path
+
+    import cv2
+    import numpy as np
+
+    from bot.states.detector import Detector
+    from bot.vision.templates import TemplateLibrary
+    root = Path(__file__).resolve().parent.parent
+    names = ["d1", "s4", "s5", "s6", "r6"]  # s3 shows the popup without the X: that is the Back fallback
+    frames = [root / "tests" / "frames" / f"{n}.png" for n in names]
+    if not all(f.is_file() for f in frames):
+        pytest.skip("real frames not present locally")
+    det = Detector(TemplateLibrary(root / "assets" / "templates"), "com.efun.aerxjhw.sea.ld")
+    hits = 0
+    for f in frames:
+        snap_ = det.detect(cv2.imdecode(np.fromfile(str(f), np.uint8), 1), "com.efun.aerxjhw.sea.ld")
+        if snap_.state is State.POPUP_QUICKUSE:
+            x = snap_.matches.get("quickuse_close_x")
+            assert x is not None and abs(x.x - 1355) <= 10 and abs(x.y - 423) <= 10, f.name
+            hits += 1
+    assert hits >= 3

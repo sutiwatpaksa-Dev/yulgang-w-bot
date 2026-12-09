@@ -17,7 +17,7 @@ import threading
 from pathlib import Path
 
 from bot.control.config import ControlConfig, load_control_config
-from bot.control.emu import instance_online
+from bot.control.emu import devices_online, instance_online
 from bot.control.preview import PreviewCache, default_encode, screencap_argv
 from bot.control.procscan import AdoptedProc, _pid_alive, scan_proc
 from bot.control.service import ControlService
@@ -140,7 +140,8 @@ def _serve(cfg, orchestrator_factory, runner, scan, free_ram, pid_alive, encode)
             from bot.fleet.orchestrator import FleetOrchestrator
             orch = FleetOrchestrator(cfg, free_ram=cached_ram, autostart=False)
         service = ControlService(cfg, orch, free_ram=free_ram, emu_reader=read_emus,
-                                 proc_scanner=scan)
+                                 proc_scanner=scan,
+                                 adb_devices=lambda: devices_online(runner, cfg.adb_path))
         service_holder["svc"] = service
         service.sample()  # RAM and emulators are known before anything can start
 

@@ -301,6 +301,9 @@ class Detector:
                     use = self._lib.find(frame, "quickuse_use_button")
                     if use is not None:
                         matches["quickuse_use_button"] = use
+                    xm = self._lib.find(frame, "equip_offer_close")  # the popup's own X (same glyph, 25 px left)
+                    if xm is not None:
+                        matches["quickuse_close_x"] = xm
                 if state is State.DISCONNECTED:
                     for extra in DISCONNECT_EXTRAS:
                         em = self._lib.find(frame, extra)

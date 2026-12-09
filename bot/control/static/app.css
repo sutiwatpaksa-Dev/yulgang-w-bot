@@ -228,3 +228,18 @@ details.more[open] > summary, details.tasks[open] > summary { margin-bottom: 6px
 .card.idle pre.log { height: 5em; }
 .stats { grid-template-columns: 0.9fr 0.6fr 0.9fr 1.5fr; }
 .stat-v.unknown { color: var(--muted); font-weight: 400; }
+
+.attention { margin: 8px 12px; border: 1px solid #b33; border-radius: 6px; background: #2a1212; }
+.att-head { display: flex; justify-content: space-between; padding: 6px 10px; }
+.att-list { list-style: none; margin: 0; padding: 0 0 4px; }
+.att-list li { display: flex; gap: 8px; align-items: center; padding: 5px 10px; cursor: pointer; border-top: 1px solid #4a2020; }
+.att-list li.critical .lvl { color: #ff6b6b; }
+.att-list li.warn .lvl { color: #f5c542; }
+.att-list li button { margin-left: auto; }
+.flash { outline: 3px solid #f5c542; }
+.card.has-problem { border-color: #b33; }
+
+.add-box { margin: 8px 12px; padding: 8px 12px; border: 1px solid #446; border-radius: 6px; }
+.add-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.add-form label { display: flex; gap: 4px; align-items: center; }
+.top-right { display: flex; gap: 8px; }

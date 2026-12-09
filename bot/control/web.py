@@ -56,6 +56,8 @@ def route(method: str, target: str):
             return Route("healthz", None, None)
         if path == "/api/state":
             return Route("state", None, None)
+        if path == "/api/add_screen/options":
+            return Route("add_options", None, None)
         for rx, name in ((_RE_LOG, "log"), (_RE_PREVIEW, "preview"), (_RE_CAPTURE, "capture")):
             m = rx.fullmatch(path)
             if m:
@@ -63,6 +65,10 @@ def route(method: str, target: str):
     elif method == "POST":
         if path == "/api/stop_all":
             return Route("stop_all", None, "stop_all")
+        if path == "/api/add_screen":
+            return Route("add_screen", None, "add_screen")
+        if path == "/api/start_all":
+            return Route("start_all", None, "start_all")
         if path == "/api/clear_abort":
             return Route("clear_abort", None, "clear_abort")
         m = _RE_ACTION.fullmatch(path)
@@ -148,6 +154,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, body, ctype)
         if r.name == "state":
             return self._json(200, srv.service.state())
+        if r.name == "add_options":
+            return self._json(200, srv.service.add_options())
         if r.name == "log":
             q = parse_qs(self.path.partition("?")[2])
             try:
@@ -210,6 +218,12 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(400, b"bad json")
         if not isinstance(body, dict):
             return self._send(400, b"bad json")
+        if r.name == "add_screen":
+            ok, reason = srv.service.add_screen(body)
+            self._audit("accepted" if ok else "refused", None if ok else reason, r)
+            if ok:
+                return self._json(200, {"ok": True})
+            return self._json(409, {"ok": False, "reason": reason})
         cmd = {"action": r.action}
         if r.index is not None:
             cmd.update(index=r.index, mode=body.get("mode"),
