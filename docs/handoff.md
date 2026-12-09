@@ -9,7 +9,7 @@
 - LOCK_SCREEN เขียนจากเฟรมสังเคราะห์: **เฟรมจริง `tests/frames_phone/phone_lock_box41.png` ไม่อยู่ในเครื่องนี้** (อยู่เครื่อง Panda) เทสต์ตรวจกุญแจจริงถูกข้าม
 
 ## ต้องยืนยันบนเครื่องจริง (ยังไม่เคยเห็น)
-1. **LOCK_SCREEN บน box phone:** ในล็อกควรมี `lock_drag` แล้ว `unlock_exit` แล้วกลับ FARMING ถ้าติด `lock_stuck` ให้ดูภาพ Capture; ลองแล้วทั้ง 4 เครื่องที่ลูป (box01/42/44/49)
+1. **LOCK_SCREEN บน box phone:** ในล็อกควรมี `lock_drag` แล้ว `unlock_leave` แล้วกลับ FARMING ถ้าติด `lock_stuck` ให้ดูภาพ Capture; ลองแล้วทั้ง 4 เครื่องที่ลูป (box01/42/44/49)
 2. **level-farm P3** (เปิดหน้า "บอท" ใหม่เมื่อเลเวลขึ้น) ยังไม่เห็นเหตุการณ์จริง (fresh4 Lv.29 รอเลื่อน): คาดหวังล็อก `bot_open` → `bot_go_now` ซ้ำ
 3. โหมด level/monster บน box phone ยังไม่เคยรัน (worklog วันนี้รัน quest อย่างเดียว) และ LOCK_SCREEN ไม่ทำอะไรในสองโหมดนี้ (รอผู้ใช้ตัดสินว่าให้ปลดล็อกไหม)
 

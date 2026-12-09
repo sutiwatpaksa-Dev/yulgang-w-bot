@@ -161,6 +161,7 @@ class BotConfig:
     notify_cooldown_s: float = 900.0  # at most one alert per kind per this long (halt/exit/back_online exempt)
     notify_stall_s: float = 600.0  # EXP/min 0 this long in FARMING/AUTO_MODE -> alert; 0 = off
     notify_no_progress_s: float = 1800.0  # none of farming/dungeon/boss this long -> alert; 0 = off
+    notify_no_signal_s: float = 300.0  # P1 progress watch: no EXP > 0 / dungeon / boss this long in-game -> alert; 0 = off
     notify_state_stuck_s: float = 180.0  # the same non-farming screen this long -> alert; 0 = off
     notify_status_interval_s: float = 10.0  # logs/status.json refresh
     notify_timeout_s: float = 10.0  # per toast/sound subprocess (1..60)
@@ -267,7 +268,7 @@ def load_config(path: str | Path) -> BotConfig:
                 "promo_settle_s", "disconnect_confirm_wait_s", "disconnect_maint_retry_s",
                 "disconnect_retap_s", "disconnect_no_button_s", "reward_no_button_s",
                 "reward_window_s", "offline_no_button_s", "char_create_no_button_s", "notify_cooldown_s", "notify_stall_s",
-                "notify_no_progress_s", "notify_state_stuck_s", "notify_status_interval_s",
+                "notify_no_progress_s", "notify_no_signal_s", "notify_state_stuck_s", "notify_status_interval_s",
                 "notify_timeout_s",
                 "notify_exit_flush_s", "heartbeat_interval_s"):
         if key in values:
@@ -383,7 +384,7 @@ def load_config(path: str | Path) -> BotConfig:
     for key in ("notify_cooldown_s", "notify_exit_flush_s"):
         if getattr(cfg, key) < 0:
             raise ConfigError(f"{key}: must be >= 0")
-    for key in ("notify_stall_s", "notify_no_progress_s", "notify_state_stuck_s"):
+    for key in ("notify_stall_s", "notify_no_progress_s", "notify_no_signal_s", "notify_state_stuck_s"):
         v = getattr(cfg, key)
         if v != 0 and v < 60:
             raise ConfigError(f"{key}: must be 0 (off) or >= 60")

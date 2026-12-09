@@ -131,7 +131,7 @@ def test_after_a_drag_the_next_continuous_mode_is_left_by_the_exit_tap_not_the_w
     c.t += 4
     out = p.decide(Snapshot(State.AUTO_MODE))
     taps = [a for a in out if isinstance(a, Tap)]
-    assert len(taps) == 1 and (taps[0].x, taps[0].y) == (200, 235) and taps[0].label == "unlock_exit"
+    assert len(taps) == 1 and (taps[0].x, taps[0].y) == (200, 235) and taps[0].label == "unlock_leave"
 
 
 def test_a_much_later_continuous_mode_is_woken_the_usual_way():

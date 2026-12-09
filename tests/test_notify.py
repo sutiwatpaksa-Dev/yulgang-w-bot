@@ -68,6 +68,7 @@ class FakeChannel:
 
 
 def cfg_(**kw):
+    kw.setdefault("notify_no_signal_s", 0)  # the progress watch has its own tests (test_progress_watch.py)
     return BotConfig(ldplayer_path=r"D:\LD", mode="level", **kw)
 
 

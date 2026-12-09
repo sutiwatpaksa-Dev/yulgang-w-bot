@@ -28,7 +28,7 @@ from bot.states.types import Capture, State, is_in_game
 log = logging.getLogger("bot.notify")
 
 KINDS = ("halt", "driver_failure", "stopped", "disconnected", "maintenance", "back_online",
-         "stalled", "no_progress", "state_stuck", "purchase_cue")
+         "stalled", "no_progress", "no_signal", "state_stuck", "purchase_cue")
 # always sent, whatever the toggles say
 ALWAYS = frozenset({"halt", "driver_failure", "stopped"})
 # never rate limited
@@ -38,6 +38,9 @@ INFO_KINDS = frozenset({"back_online", "stopped"})
 _DISCONNECT_KINDS = frozenset({"disconnected", "maintenance", "back_online"})
 
 PROGRESS_STATES = (State.FARMING, State.AUTO_MODE, State.IN_DUNGEON, State.IN_BOSS_FIGHT)
+# progress watch (docs/progress-watch-design.md): these screens are signals / pause the count
+SIGNAL_STATES = (State.IN_DUNGEON, State.IN_BOSS_FIGHT)
+PAUSE_STATES = (State.CUTSCENE, State.CHAPTER_TITLE, State.LOADING, State.TAP_TO_CONTINUE)
 HEALTHY_STATES = (State.FARMING, State.AUTO_MODE)  # stall detection only; back_online uses is_in_game
 MAINT_STRIP = "disconnect_maint_406"
 PURCHASE_CAPTURE = "promo_purchase"
@@ -61,6 +64,7 @@ _TEXT = {
     "back_online": "Back online",
     "stalled": "EXP per minute is 0 (seconds below)",
     "no_progress": "No farming progress (seconds below)",
+    "no_signal": "No sign of progress: no EXP, dungeon or boss (seconds below)",
     "state_stuck": "Stuck on the same screen (seconds below)",
     "purchase_cue": "A real-money purchase page was seen (not touched)",
 }
@@ -110,6 +114,9 @@ class EventDeriver:
         self._dwell_state: State | None = None
         self._dwell_since = 0.0
         self._dwell_sent = False
+        self._sig_last: float | None = None  # progress watch
+        self._sig_idle = 0.0  # in-game seconds without a signal (pauses not counted)
+        self._sig_sent = False
 
     @property
     def offline(self) -> bool:
@@ -168,6 +175,20 @@ class EventDeriver:
               and now - self._dwell_since >= cfg.notify_state_stuck_s):
             self._dwell_sent = True
             out.append(Event("state_stuck", n=int(now - self._dwell_since), state=state.name))
+
+        # P1 progress watch: counts the in-game time with no real signal, whatever the screen names
+        # say (a wake <-> lock loop flips FARMING / AUTO_MODE and resets every state-based timer)
+        last, self._sig_last = self._sig_last, now
+        if cfg.notify_no_signal_s > 0:
+            dt = 0.0 if last is None else max(0.0, now - last)
+            value = snap.exp.exp_per_min if snap.exp is not None else None
+            if state in SIGNAL_STATES or (value is not None and value > 0):
+                self._sig_idle, self._sig_sent = 0.0, False
+            elif is_in_game(state) and state not in PAUSE_STATES and self._offline_since is None:
+                self._sig_idle += dt
+                if not self._sig_sent and self._sig_idle >= cfg.notify_no_signal_s:
+                    self._sig_sent = True
+                    out.append(Event("no_signal", n=int(self._sig_idle), state=state.name))
 
         if any(isinstance(a, Capture) and a.reason == PURCHASE_CAPTURE for a in result.actions):
             out.append(Event("purchase_cue", state=state.name))

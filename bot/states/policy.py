@@ -474,7 +474,7 @@ class Policy:
             # the lock screen was just dragged away: the continuous-mode page under it is left by a
             # plain tap on the field (a wake_tap would bring the lock screen back)
             self._unlocked_at = None
-            return [Tap(*self._cfg.point("unlock_exit_tap"), label="unlock_exit"), Wait(1.5)]
+            return [Tap(*self._cfg.point("unlock_leave_tap"), label="unlock_leave"), Wait(1.5)]
         return [Tap(*self._cfg.point("wake_tap"), label="wake_tap"), Wait(1.5)]
 
     def _farm_idle_expired(self, snap: Snapshot, now: float) -> bool:
