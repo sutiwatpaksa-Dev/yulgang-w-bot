@@ -13,6 +13,7 @@ from bot.tasks.enhance import Enhance
 from bot.tasks.level_farm import LevelFarm
 from bot.tasks.qi_plan import QiPlan
 from bot.tasks.socket_gem import SocketGem
+from bot.progress import ProgressWatch
 from bot.states.types import (Action, Back, Capture, Halt, Snapshot, StartApp, State, StopApp, Swipe,
                               Tap, Wait, is_in_game)
 
@@ -89,6 +90,9 @@ class Policy:
         self._qi_total = 0
         self._guide_repeats = 0
         self._auto_wakes = 0
+        self._watch = ProgressWatch(cfg)  # P3 recovery ladder
+        self._rung = 0  # rungs of the ladder done in this no-signal episode
+        self._recover_times: list[float] = []  # when the ladder restarted the game (last hour)
         self._lock_drags = 0  # across wake <-> lock cycles: only a FARMING screen resets it
         self._unlocked_at: float | None = None
         self._guide_unknown_since: float | None = None
@@ -190,6 +194,9 @@ class Policy:
             self._promo_backs = 0
         if state is not State.AUTO_MODE:
             self._auto_wakes = 0
+        idle = self._watch.update(snap, now)
+        if self._watch.signalled or idle == 0:
+            self._rung = 0
         if state is State.FARMING:
             self._lock_drags = 0
         if state is State.LOCK_SCREEN:
@@ -423,6 +430,9 @@ class Policy:
         if state is State.BOSS_PROMPT:
             return self._on_boss_prompt(snap)
         if state is State.FARMING:
+            ladder = self._recover_ladder(idle, now)
+            if ladder:
+                return ladder
             return self._on_farming(now, snap)
         if state is State.MAP_OPEN:
             return self._on_map_open(now)
@@ -461,6 +471,31 @@ class Policy:
                     Halt("dragging the lock key does not bring the game back: check by hand")]
         self._unlocked_at = now
         return [Swipe(key.x, key.y, key.x, key.y - LOCK_DRAG_UP, 500, label="lock_drag"), Wait(3.0)]
+
+    def _recover_ladder(self, idle: float, now: float) -> list[Action]:
+        """P3: nothing real moved for T, 2T, 3T seconds (T = notify_no_signal_s): Capture, then Back,
+        then restart the game. Off by default; quest mode and the FARMING screen only; never in a
+        dungeon / boss window; at most progress_recover_max_per_h restarts an hour, then halt."""
+        cfg = self._cfg
+        if not cfg.progress_recover or not self._quest_mode or self._dungeon_window_active(now):
+            return []
+        t = cfg.notify_no_signal_s
+        rung = int(idle // t)
+        if rung <= self._rung:
+            return []
+        self._rung = min(rung, 3)
+        if rung == 1:
+            return [Capture("no_signal")]
+        if rung == 2:
+            return [Back(), Wait(1.5)]
+        self._recover_times = [x for x in self._recover_times if now - x < 3600.0]
+        if len(self._recover_times) >= cfg.progress_recover_max_per_h:
+            return [Capture("no_signal_gave_up"),
+                    Halt("no sign of progress and the restart budget of this hour is spent: look by hand")]
+        self._recover_times.append(now)
+        self._watch.reset()
+        self._rung = 0
+        return [Capture("no_signal_restart"), *self._restart(now)]
 
     def _on_idle_continuous_mode(self, now: float) -> list[Action]:
         """The game drops into its dimmed "continuous mode" when nothing is touched for a while
