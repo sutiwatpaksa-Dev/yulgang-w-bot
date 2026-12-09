@@ -162,6 +162,7 @@ class BotConfig:
     notify_stall_s: float = 600.0  # EXP/min 0 this long in FARMING/AUTO_MODE -> alert; 0 = off
     notify_no_progress_s: float = 1800.0  # none of farming/dungeon/boss this long -> alert; 0 = off
     notify_no_signal_s: float = 300.0  # P1 progress watch: no EXP > 0 / dungeon / boss this long in-game -> alert; 0 = off
+    progress_quest_cells: int = 3  # progress watch P2: this many quest-panel cells changed = a sign of progress (> 0)
     notify_state_stuck_s: float = 180.0  # the same non-farming screen this long -> alert; 0 = off
     notify_status_interval_s: float = 10.0  # logs/status.json refresh
     notify_timeout_s: float = 10.0  # per toast/sound subprocess (1..60)
@@ -250,7 +251,7 @@ def load_config(path: str | Path) -> BotConfig:
                 "skin_reward_max_taps", "promo_chain_max", "promo_same_close_max",
                 "promo_back_max", "disconnect_max_confirms", "reward_max_taps", "offline_max_taps",
                 "login_max_taps", "char_create_max_taps", "quickuse_use_max", "faction_fate_max", "use_more_max", "mount_choice_max", "reputation_taps_per_visit",
-                "reputation_total_max", "quest_check_max", "event_rows_max", "gem_max_slot", "gem_visit_max", "gem_pick_max", "enhance_step", "enhance_press_max", "enhance_visit_max", "strong_total_max", "strong_popup_max", "qi_visit_max", "qi_total_max"):
+                "reputation_total_max", "quest_check_max", "event_rows_max", "gem_max_slot", "gem_visit_max", "gem_pick_max", "enhance_step", "enhance_press_max", "enhance_visit_max", "strong_total_max", "strong_popup_max", "qi_visit_max", "qi_total_max", "progress_quest_cells"):
         if key in values:
             _check_type(key, values[key], int)
     for key in ("auto_equip", "char_create_auto", "notify_toast", "notify_sound", "notify_disconnect",
@@ -337,6 +338,8 @@ def load_config(path: str | Path) -> BotConfig:
         raise ConfigError("unknown_restart_s: must be greater than unknown_back_s")
     if cfg.guide_max_repeats <= 0:
         raise ConfigError("guide_max_repeats: must be > 0")
+    if cfg.progress_quest_cells <= 0:
+        raise ConfigError("progress_quest_cells: must be > 0")
     for key in ("load_fail_max_retries", "load_fail_retry_wait_s", "restart_backoff_base_s",
                 "restart_backoff_max_s", "recovery_give_up_s", "rep_farm_cooldown_s"):
         if getattr(cfg, key) <= 0:

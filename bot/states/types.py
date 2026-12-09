@@ -103,6 +103,8 @@ class Snapshot:
     equip: object | None = None
     # A1: y of the highlighted (tracked) quest-panel row on the FARMING HUD; None = not found
     quest_row_y: int | None = None
+    # progress watch P2: coarse signature of the quest panel text (bot.vision.quest_sig); None = unknown
+    quest_sig: bytes | None = None
 
 
 # ---- actions: what the policy asks the executor to do --------------------------

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Callable
 
 from bot.states.types import Capture, State, is_in_game
+from bot.vision.quest_sig import changed_cells
 
 log = logging.getLogger("bot.notify")
 
@@ -117,6 +118,7 @@ class EventDeriver:
         self._sig_last: float | None = None  # progress watch
         self._sig_idle = 0.0  # in-game seconds without a signal (pauses not counted)
         self._sig_sent = False
+        self._quest_sig: bytes | None = None  # the last quest-panel signature that was readable
 
     @property
     def offline(self) -> bool:
@@ -182,7 +184,11 @@ class EventDeriver:
         if cfg.notify_no_signal_s > 0:
             dt = 0.0 if last is None else max(0.0, now - last)
             value = snap.exp.exp_per_min if snap.exp is not None else None
-            if state in SIGNAL_STATES or (value is not None and value > 0):
+            quest_moved = False
+            if snap.quest_sig is not None:  # an unreadable panel neither signals nor resets
+                quest_moved = changed_cells(self._quest_sig, snap.quest_sig) >= cfg.progress_quest_cells
+                self._quest_sig = snap.quest_sig
+            if state in SIGNAL_STATES or quest_moved or (value is not None and value > 0):
                 self._sig_idle, self._sig_sent = 0.0, False
             elif is_in_game(state) and state not in PAUSE_STATES and self._offline_since is None:
                 self._sig_idle += dt
