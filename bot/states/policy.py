@@ -1182,6 +1182,16 @@ class Policy:
         cfg = self._cfg
         goto = snap.matches.get("rep_goto_button")
         blocked = False
+        card = snap.matches.get("rep_card_enhance_button")
+        if card is not None and cfg.task_on("enhance"):
+            # the game's equipment card hides a condition row: its own "ตีบวกเดี๋ยวนี้" leads to the enhance page
+            if self._rep_total >= cfg.reputation_total_max:
+                return [Capture("reputation_card_loop"),
+                        Halt(f"the equipment card's enhance button did not clear the promotion condition after "
+                             f"{cfg.reputation_total_max} presses: look at the capture")]
+            self._rep_total += 1
+            self._rep_last_promote = False
+            return [Tap(card.x, card.y, label="rep_card_enhance"), Wait(2.5)]
         if goto is not None:
             # D57: a promotion condition is still open ("ไป"). Only a known category row is followed;
             # promote is NOT pressed meanwhile (the game would just refuse, and the cap would halt us).

@@ -161,6 +161,9 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "rep_goto_button": TemplateSpec(0.93, (1420, 330, 1570, 520), "none"),
     # "ตีบวกอุปกรณ์" of the condition row "ตีบวกอุปกรณ์ N ครั้ง" (rank III, box41 2026-12-10); the count is not in the template
     "rep_goto_enhance_row": TemplateSpec(0.85, (1050, 330, 1430, 520), "none"),
+    # the game's own equipment card laid over the reputation page ("ตีบวกเดี๋ยวนี้", box41 2026-12-10): it hides the
+    # third condition row, so its button is the way on (leads to the enhance page); 0.70: the game's tutorial ring glows over it (0.795), no other of 180 real frames passes 0.55
+    "rep_card_enhance_button": TemplateSpec(0.70, (1100, 690, 1340, 780), "none"),
     "qcat_exp_dungeon": TemplateSpec(0.85, (0, 180, 380, 480), "none"),
     "quest_done_check": TemplateSpec(0.85, (0, 180, 380, 480), "none"),
     # "ปราณ" / "แข็งแกร่ง" flow (D51): self 1.00, others <= 0.73 (strong label 0.88-1.00 on every HUD)

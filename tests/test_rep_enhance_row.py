@@ -143,3 +143,42 @@ def test_tap_to_continue_without_a_promote_press_does_not_reset_the_cap():
     p.decide(ready); p.decide(ready)
     p.decide(Snapshot(State.TAP_TO_CONTINUE))
     assert any(isinstance(a, Halt) for a in p.decide(ready))
+
+
+# ---- the game's equipment card over the page: "ตีบวกเดี๋ยวนี้" -------------------------------------------
+CARDS = ["phone_reputation_card_boots_box41.png", "phone_reputation_card_armor_ring_box41.png"]
+CARD = "rep_card_enhance_button"
+
+
+def _card_snap(name):
+    f = ROOT / "tests" / "frames_phone" / name
+    if not f.is_file():
+        pytest.skip("real frame not present locally")
+    return Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG).detect(
+        cv2.imdecode(np.fromfile(str(f), np.uint8), 1), PKG)
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_card_button_is_found_on_the_reputation_page_with_the_card_open(name):
+    s = _card_snap(name)
+    assert s.state is State.REPUTATION_PAGE and CARD in s.matches
+    assert abs(s.matches[CARD].x - 1217) < 12 and abs(s.matches[CARD].y - 735) < 12
+
+
+@pytest.mark.parametrize("name", CARDS)
+def test_policy_presses_the_card_button_instead_of_backing_out(name):
+    out = _quest().decide(_card_snap(name))
+    assert _taps(out) == ["rep_card_enhance"]
+
+
+def test_card_button_is_not_found_on_the_page_without_a_card():
+    s = _snap()
+    assert CARD not in s.matches
+
+
+def test_card_button_follows_the_enhance_switch_and_is_capped():
+    s = Snapshot(State.REPUTATION_PAGE, matches={CARD: Match(1217, 735, 1.0)})
+    assert _taps(_quest(tasks={"enhance": False}).decide(s)) == []
+    p = _quest(reputation_total_max=2, reputation_taps_per_visit=9)
+    outs = [p.decide(s) for _ in range(3)]
+    assert _taps(outs[0]) == ["rep_card_enhance"] and any(isinstance(a, Halt) for a in outs[-1])
