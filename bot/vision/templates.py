@@ -102,6 +102,8 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "skill_train_button": TemplateSpec(0.8, (1150, 760, 1480, 890), "none"),
     "equip_offer_button": TemplateSpec(0.8, (1000, 600, 1450, 800), "none"),
     "equip_offer_close": TemplateSpec(0.8, (1300, 350, 1450, 480), "white"),
+    # D58: class name on the "ตัวละคร" page ("คลาส" row), one per class; plain grey match inside the row
+    **{f"class_{c}": TemplateSpec(0.95, (1270, 177, 1450, 223), "none") for c in ("sword", "ninja", "spear", "harp", "saber", "healer", "archer")},
     # D28: thresholds from the real-frame gap, see docs/decisions.md D28
     "boss_challenge_row_dim": TemplateSpec(0.45, (1100, 560, 1500, 730), "white_dim"),
     "chapter_title_label": TemplateSpec(0.6, (500, 90, 1100, 160), "white"),
