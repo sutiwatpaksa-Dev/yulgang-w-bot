@@ -93,3 +93,47 @@ def test_the_reputation_goto_may_be_pressed_until_the_challenge_cap_not_just_onc
         got.append(_taps(p.decide(snap)))
         p.decide(Snapshot(State.FARMING))
     assert got == [["rep_goto_arena"]] * 3 + [[]]
+
+
+# ---- the battle result screen ("ชนะ"/"แพ้" with "ออก" and "ลองอีกครั้ง") -------------------------------------
+RESULT = ROOT / "tests" / "frames_phone" / "phone_arena_result_win_box41.png"
+EXIT = "arena_exit_button"
+
+
+def _result():
+    if not RESULT.is_file():
+        pytest.skip("real frame not present locally")
+    return Detector(TemplateLibrary(ROOT / "assets" / "templates"), PKG).detect(
+        cv2.imdecode(np.fromfile(str(RESULT), np.uint8), 1), PKG)
+
+
+def test_real_result_screen_is_recognised_with_its_exit_button():
+    s = _result()
+    assert s.state is State.ARENA_RESULT and EXIT in s.matches
+    assert abs(s.matches[EXIT].x - 1198) < 15 and abs(s.matches[EXIT].y - 811) < 15
+
+
+def test_result_screen_presses_exit_never_try_again():
+    out = _quest().decide(_result())
+    assert _taps(out) == ["arena_exit"]
+    t = next(a for a in out if isinstance(a, Tap))
+    assert abs(t.x - 1198) < 15 and abs(t.y - 811) < 15
+
+
+def test_exit_button_template_is_on_no_other_real_frame():
+    lib = TemplateLibrary(ROOT / "assets" / "templates")
+    paths = glob.glob(str(ROOT / "tests" / "frames_phone" / "*.png")) + glob.glob(str(ROOT / "tests" / "frames" / "*.png"))
+    paths += glob.glob(str(ROOT / "runtime" / "fleet" / "*" / "captures" / "*.png"))
+    d = Detector(lib, PKG)
+    bad = [p for p in paths if "arena_result" not in p and "unknown" not in Path(p).name
+           and d.detect(cv2.imdecode(np.fromfile(p, np.uint8), 1), PKG).state is State.ARENA_RESULT]
+    assert not bad, bad
+
+
+def test_result_screen_loop_is_capped_per_visit():
+    p = _quest(tasks={"arena": True})
+    s = Snapshot(State.ARENA_RESULT, matches={EXIT: Match(1198, 811, 1.0)})
+    outs = [p.decide(s) for _ in range(5)]
+    assert any(isinstance(a, Halt) for a in outs[-1]) and any(isinstance(a, Capture) for a in outs[-1])
+    p.decide(Snapshot(State.ARENA_PAGE))  # the screen was left: a later result screen starts a fresh count
+    assert _taps(p.decide(s)) == ["arena_exit"]

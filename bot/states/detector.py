@@ -101,6 +101,7 @@ PRIORITY: list[tuple[str, State]] = [
     ("strong_upgrade_row", State.STRONG_POPUP),
     ("reputation_title", State.REPUTATION_PAGE),
     ("arena_title", State.ARENA_PAGE),
+    ("arena_exit_button", State.ARENA_RESULT),
     ("quest_follow_button", State.QUEST_DETAIL),
     ("boss_challenge_row", State.BOSS_PROMPT),
     # the same row, faded in under the "ยินดีด้วยได้รับอุปกรณ์ใหม่" banner (text peaks ~190, not 200+)

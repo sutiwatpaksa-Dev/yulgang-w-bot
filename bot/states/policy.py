@@ -156,6 +156,7 @@ class Policy:
         self._rep_taps: dict[str, int] = {}  # per-button presses on this visit of the reputation page
         self._rep_total = 0
         self._arena_probes = 0  # presses of the arena condition's "ไป" this run (cap: arena_challenge_max)
+        self._arena_result_taps = 0  # "ออก" presses on this visit of the result screen
         self._arena_challenges = 0  # "ท้าทาย" presses this run (cap: arena_challenge_max)
         self._rep_last_promote = False  # the last reputation press was "เลื่อนขั้น"
         self._use_more_taps = 0
@@ -272,6 +273,8 @@ class Policy:
         if state is not State.QI_PAGE:
             self._qi_visit = 0
             self._qi_phase = 0
+        if state is not State.ARENA_RESULT:
+            self._arena_result_taps = 0
         if state is not State.REPUTATION_PAGE:
             self._rep_taps.clear()
             self._rep_goto_taps = 0
@@ -411,6 +414,8 @@ class Policy:
             return self._on_reputation(snap, now)
         if state is State.ARENA_PAGE:
             return self._on_arena(snap)
+        if state is State.ARENA_RESULT:
+            return self._on_arena_result(snap)
         if state is State.GEM_PAGE:
             return self._gem.on_page(snap) if self._quest_mode else [Back(), Wait(1.5)]
         if state is State.GEM_PICKER:
@@ -1252,6 +1257,19 @@ class Policy:
             return [Back(), Wait(1.5)]
         self._arena_challenges += 1
         return [Tap(btn.x, btn.y, label="arena_challenge"), Wait(4.0), Capture("arena_after_challenge")]
+
+    def _on_arena_result(self, snap: Snapshot) -> list[Action]:
+        """Battle result screen: its own green "ออก" (matched) leaves it; "ลองอีกครั้ง" is never pressed. Capped per visit."""
+        if not self._quest_mode:
+            return []
+        btn = snap.matches.get("arena_exit_button")
+        if btn is None:
+            return [Back(), Wait(1.5)]
+        if self._arena_result_taps >= 3:
+            return [Capture("arena_result_stuck"),
+                    Halt("the battle result screen stays after 3 presses of its exit button: look at the capture")]
+        self._arena_result_taps += 1
+        return [Tap(btn.x, btn.y, label="arena_exit"), Wait(2.5)]
 
     def _on_mount_choice(self, snap: Snapshot) -> list[Action]:
         """Free 30-min trial mount. The "choose" button alone did nothing on the box phones (477 s
