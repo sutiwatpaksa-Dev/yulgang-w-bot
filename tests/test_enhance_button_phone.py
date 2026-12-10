@@ -45,3 +45,20 @@ def test_detector_gives_the_enhance_page_with_its_button():
     snap = Detector(TemplateLibrary(TEMPLATES), PKG).detect(_real_frame(), PKG)
     assert snap.state is State.ENHANCE_PAGE
     assert "enh_button" in snap.matches
+
+
+def test_new_enhance_page_rows_and_levels_are_still_read_and_the_pass_presses_the_new_button():
+    """The page also got "สวมใส่ / กระเป๋า" tabs above the list; the row reader (pitch 115) and the level
+    digits still work, and the enhance pass scrolls to the top first, then presses the moved button."""
+    from bot.config import BotConfig
+    from bot.states.policy import Policy
+    from bot.states.types import Swipe, Tap
+
+    snap = Detector(TemplateLibrary(TEMPLATES), PKG).detect(_real_frame(), PKG)
+    assert snap.equip is not None and snap.equip.selected == 215
+    assert [r.cy for r in snap.equip.rows] == [215, 330, 445, 560, 675, 790]
+    assert all(r.level == 0 for r in snap.equip.rows)
+    pol = Policy(BotConfig(ldplayer_path=r"D:\LD", mode="quest"), lambda: 100.0)
+    assert any(isinstance(a, Swipe) for a in pol.decide(snap))  # first: scroll the list to the top
+    press = [a for a in pol.decide(snap) if isinstance(a, Tap)]
+    assert [(a.label, abs(a.x - NEW_X) <= 6, abs(a.y - BUTTON_Y) <= 6) for a in press] == [("enh_press", True, True)]

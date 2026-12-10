@@ -1163,6 +1163,7 @@ class Policy:
     def _rep_goto_rows(self):
         """(row template, task switch, tap label, cooldown s): the game's own "ไป" does the work."""
         return (("rep_goto_gem_row", "socket_gem", "rep_goto_gem", 0.0),
+                ("rep_goto_enhance_row", "enhance", "rep_goto_enhance", 0.0),  # "ตีบวกอุปกรณ์ N ครั้ง": the game leads to the enhance page
                 ("rep_goto_farm_row", "level_farm", "rep_goto_farm", self._cfg.rep_farm_cooldown_s),
                 ("rep_goto_farm_row2", "level_farm", "rep_goto_farm", self._cfg.rep_farm_cooldown_s))
 

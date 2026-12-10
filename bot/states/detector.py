@@ -289,7 +289,8 @@ class Detector:
                             matches[fname] = fm
                 if state is State.REPUTATION_PAGE:
                     for rname in ("rep_ready_button", "rep_claim_button", "rep_promote_button",
-                                  "rep_goto_gem_row", "rep_goto_farm_row", "rep_goto_farm_row2", "rep_goto_button"):
+                                  "rep_goto_gem_row", "rep_goto_farm_row", "rep_goto_farm_row2",
+                                  "rep_goto_enhance_row", "rep_goto_button"):
                         rm = self._lib.find(frame, rname)
                         if rm is not None:
                             matches[rname] = rm

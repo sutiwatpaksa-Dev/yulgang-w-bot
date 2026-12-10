@@ -159,6 +159,8 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "rep_goto_farm_row2": TemplateSpec(0.72, (1050, 330, 1430, 520), "none"),
     "rep_goto_farm_row": TemplateSpec(0.85, (1050, 330, 1430, 520), "none"),
     "rep_goto_button": TemplateSpec(0.93, (1420, 330, 1570, 520), "none"),
+    # "ตีบวกอุปกรณ์" of the condition row "ตีบวกอุปกรณ์ N ครั้ง" (rank III, box41 2026-12-10); the count is not in the template
+    "rep_goto_enhance_row": TemplateSpec(0.85, (1050, 330, 1430, 520), "none"),
     "qcat_exp_dungeon": TemplateSpec(0.85, (0, 180, 380, 480), "none"),
     "quest_done_check": TemplateSpec(0.85, (0, 180, 380, 480), "none"),
     # "ปราณ" / "แข็งแกร่ง" flow (D51): self 1.00, others <= 0.73 (strong label 0.88-1.00 on every HUD)
