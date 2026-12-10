@@ -24,6 +24,7 @@ LOCK_DRAG_MAX = 3  # lock-screen drags in a row without a healthy screen in betw
 LOCK_DRAG_UP = 190  # px the key is dragged up (tested on 4 box phones; 90 px is too short)
 UNLOCK_EXIT_S = 20.0  # a continuous-mode page this soon after a drag is left by the exit tap
 AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> halt
+LOCK_KEY_WAIT_S = 1.3  # the lock key shows ~1.0 s after the wake tap and stays ~2.9 s: drag its spot inside that window
 GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon",
                  "guide_more_text": "more_button", "guide_support_text": "support_tab",
                  "guide_equip_text": "gear_icon"}
@@ -537,7 +538,18 @@ class Policy:
             # plain tap on the field (a wake_tap would bring the lock screen back)
             self._unlocked_at = None
             return [Tap(*self._cfg.point("unlock_leave_tap"), label="unlock_leave"), Wait(1.5)]
-        return [Tap(*self._cfg.point("wake_tap"), label="wake_tap"), Wait(1.5)]
+        if not self._quest_mode:  # farm modes: a plain wake tap, never the lock drag (continuous mode is healthy there)
+            return [Tap(*self._cfg.point("wake_tap"), label="wake_tap"), Wait(1.5)]
+        # Quest mode: the tap shows the lock key for only ~2.9 s and the bot's next frame arrives after it
+        # is gone (box41 looped wake <-> page behind it, 2026-12-10), so the key's spot is dragged blind.
+        self._lock_drags += 1  # shared with _on_lock_screen: only a FARMING screen resets it
+        if self._lock_drags > LOCK_DRAG_MAX:
+            return [Capture("lock_stuck"),
+                    Halt("waking the game and dragging the lock key does not bring it back: check by hand")]
+        self._unlocked_at = now
+        kx, ky = self._cfg.point("lock_key")
+        return [Tap(*self._cfg.point("wake_tap"), label="wake_tap"), Wait(LOCK_KEY_WAIT_S),
+                Swipe(kx, ky, kx, ky - LOCK_DRAG_UP, 500, label="lock_drag_blind"), Wait(2.0)]
 
     def _farm_idle_expired(self, snap: Snapshot, now: float) -> bool:
         """Farm modes (opt-in, D25): continuous mode that has shown EXP 0 for auto_idle_wake_s

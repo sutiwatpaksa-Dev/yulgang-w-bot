@@ -140,3 +140,85 @@ def test_a_much_later_continuous_mode_is_woken_the_usual_way():
     c.t += 600
     out = p.decide(Snapshot(State.AUTO_MODE))
     assert [a.label for a in out if isinstance(a, Tap)] == ["wake_tap"]
+
+
+# ---- the key shows only ~2.9 s after the wake tap, so the wake drags its spot blind (2026-12-10) -----
+# box41 looped REPUTATION_PAGE (Back) <-> AUTO_MODE (wake tap) for minutes: the key was on screen after
+# each tap (real frame phone_lock_on_reputation_box41.png) but the bot's next frame came too late.
+
+def auto():
+    return Snapshot(State.AUTO_MODE)
+
+
+def test_quest_wake_taps_then_drags_the_key_spot_without_waiting_to_see_it():
+    p, _ = pol()
+    out = p.decide(auto())
+    tap_i = next(i for i, a in enumerate(out) if isinstance(a, Tap))
+    sw_i = next(i for i, a in enumerate(out) if isinstance(a, Swipe))
+    assert out[tap_i].label == "wake_tap" and tap_i < sw_i
+    gap = sum(a.seconds for a in out[tap_i + 1:sw_i] if isinstance(a, Wait))
+    assert 1.0 <= gap <= 1.8  # the key appears ~1.0 s after the tap and stays ~2.9 s
+    sw = out[sw_i]
+    assert (sw.x1, sw.y1, sw.x2) == (799, 495, 799) and sw.label == "lock_drag_blind"
+    assert 150 <= sw.y1 - sw.y2 <= 250 and sw.duration_ms >= 400
+    assert any(isinstance(a, Wait) for a in out[sw_i + 1:])
+
+
+def test_the_blind_drag_spot_is_where_the_real_key_is():
+    f = ROOT / "tests" / "frames_phone" / "phone_lock_on_reputation_box41.png"
+    if not f.is_file():
+        pytest.skip("real frame not present locally")
+    key = find_lock_icon(cv2.imdecode(np.fromfile(str(f), np.uint8), 1))
+    p, _ = pol()
+    sw = next(a for a in p.decide(auto()) if isinstance(a, Swipe))
+    assert key is not None and abs(sw.x1 - key.x) <= 10 and abs(sw.y1 - key.y) <= 10
+
+
+def test_after_the_blind_drag_the_next_continuous_mode_is_left_by_the_exit_tap():
+    p, c = pol()
+    p.decide(auto())
+    c.t += 4
+    out = p.decide(auto())
+    assert [a.label for a in out if isinstance(a, Tap)] == ["unlock_leave"]
+    assert not any(isinstance(a, Swipe) for a in out)
+
+
+def test_a_wake_and_lock_loop_ends_in_a_halt_after_three_blind_drags():
+    p, c = pol()
+    swipes = 0
+    halted = None
+    for _ in range(12):  # the box41 loop: continuous mode / the page behind it, again and again
+        for snap in (auto(), Snapshot(State.REPUTATION_PAGE), auto()):
+            out = p.decide(snap)
+            swipes += sum(isinstance(a, Swipe) for a in out)
+            if any(isinstance(a, Halt) for a in out):
+                halted = out
+        c.t += 9
+        if halted:
+            break
+    assert halted is not None and any(isinstance(a, Capture) for a in halted)
+    assert swipes <= 3
+
+
+def test_a_farming_screen_ends_the_blind_drag_streak():
+    p, c = pol()
+    for _ in range(3):
+        c.t += 600
+        assert any(isinstance(a, Swipe) for a in p.decide(auto()))
+        p.decide(Snapshot(State.FARMING))
+    c.t += 600
+    assert any(isinstance(a, Swipe) for a in p.decide(auto()))
+
+
+@pytest.mark.parametrize("mode", ["level", "monster"])
+def test_farm_modes_idle_wake_stays_a_plain_tap(mode):
+    from bot.vision.exp_box import ExpReading
+    extra = {"farm_monster": "x"} if mode == "monster" else {}
+    c = Clock()
+    p = Policy(BotConfig(ldplayer_path=r"D:\LD", mode=mode, auto_idle_wake_s=30.0, **extra), c)
+    idle = Snapshot(State.AUTO_MODE, exp=ExpReading(0, 0, Match(0, 0, 1.0)))
+    p.decide(idle)
+    c.t += 31
+    out = p.decide(idle)
+    assert [a.label for a in out if isinstance(a, Tap)] == ["wake_tap"]
+    assert not any(isinstance(a, Swipe) for a in out)

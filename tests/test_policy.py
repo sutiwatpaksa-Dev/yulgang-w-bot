@@ -681,8 +681,11 @@ def test_other_modes_still_treat_continuous_mode_as_healthy_farming():
 
 
 def test_quest_mode_wake_taps_that_never_work_halt_instead_of_looping():
+    # Each wake also drags the lock key's spot (2026-12-10); the lock-drag cap (3 without a FARMING
+    # screen, alternating with the exit tap) ends the loop by the 7th continuous-mode screen
+    # (AUTO_WAKE_MAX = 8 consecutive wakes stays as the outer bound).
     p, _, _ = make_quest()
-    for _ in range(8):
+    for _ in range(6):
         assert not any(isinstance(a, Halt) for a in p.decide(snap(State.AUTO_MODE)))
     actions = p.decide(snap(State.AUTO_MODE))
     assert any(isinstance(a, Halt) for a in actions) and any(isinstance(a, Capture) for a in actions)
