@@ -116,3 +116,30 @@ def test_a_goto_loop_on_the_enhance_row_ends_in_a_halt():
     p = _quest(reputation_total_max=2, reputation_taps_per_visit=9)
     outs = [p.decide(_synthetic()) for _ in range(3)]
     assert any(isinstance(a, Halt) for a in outs[-1]) and any(isinstance(a, Capture) for a in outs[-1])
+
+
+# ---- the press cap counts per promotion, not per run -------------------------------------------------
+
+def test_a_successful_promotion_resets_the_press_cap():
+    """box41 2026-12-10: one rank-up (conditions' "ไป" + "เสร็จสิ้น" + claim + promote) used all 12 presses of the
+    run and the NEXT rank halted. The tap-to-continue screen right after "เลื่อนขั้น" is the success sign."""
+    p = _quest(reputation_total_max=3, reputation_taps_per_visit=9)
+    ready = Snapshot(State.REPUTATION_PAGE, matches={"rep_ready_button": Match(1484, 362, 1.0),
+                                                     "rep_promote_button": Match(1311, 811, 1.0)})
+    for _ in range(3):
+        assert _taps(p.decide(ready))
+    assert any(isinstance(a, Halt) for a in p.decide(ready))  # the cap still catches a real loop
+    p = _quest(reputation_total_max=3, reputation_taps_per_visit=9)
+    only_promote = Snapshot(State.REPUTATION_PAGE, matches={"rep_promote_button": Match(1311, 811, 1.0)})
+    for _ in range(3):
+        p.decide(only_promote)
+    p.decide(Snapshot(State.TAP_TO_CONTINUE))  # promote was the last press, then the continue screen
+    assert _taps(p.decide(only_promote)) == ["rep_promote_button"]
+
+
+def test_tap_to_continue_without_a_promote_press_does_not_reset_the_cap():
+    p = _quest(reputation_total_max=2, reputation_taps_per_visit=9)
+    ready = Snapshot(State.REPUTATION_PAGE, matches={"rep_ready_button": Match(1484, 362, 1.0)})
+    p.decide(ready); p.decide(ready)
+    p.decide(Snapshot(State.TAP_TO_CONTINUE))
+    assert any(isinstance(a, Halt) for a in p.decide(ready))

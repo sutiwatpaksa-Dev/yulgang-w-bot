@@ -155,6 +155,7 @@ class Policy:
         self._rep_goto_last: dict[str, float] = {}
         self._rep_taps: dict[str, int] = {}  # per-button presses on this visit of the reputation page
         self._rep_total = 0
+        self._rep_last_promote = False  # the last reputation press was "เลื่อนขั้น"
         self._use_more_taps = 0
         self._mount_cycles = 0
         self._mount_step = 0  # 0 = next tap picks the animal, 1 = next tap is the choose button
@@ -392,6 +393,10 @@ class Policy:
                         Halt("a jigsaw puzzle stayed open: solve it by hand, then restart the bot")]
             return [Wait(5.0)]
         if state is State.TAP_TO_CONTINUE:
+            if self._rep_last_promote:  # the promotion went through: the press cap restarts for the next rank
+                self._rep_total = 0
+                self._rep_goto_last.clear()
+                self._rep_last_promote = False
             hint = snap.matches.get("tap_close_blank_text")  # the game names the empty area
             if hint is not None:
                 return [Tap(hint.x, hint.y, label="tap_close_blank"), Wait(1.5)]
@@ -1196,6 +1201,7 @@ class Policy:
                                  f"{cfg.reputation_total_max} presses: look at the capture")]
                 self._rep_goto_taps += 1
                 self._rep_total += 1
+                self._rep_last_promote = False
                 self._rep_goto_last["farm" if label == "rep_goto_farm" else row_name] = now
                 if cooldown:
                     self._farm_until = now + cooldown
@@ -1212,6 +1218,7 @@ class Policy:
                              f"{cfg.reputation_total_max} presses: look at the capture")]
             self._rep_taps[name] = self._rep_taps.get(name, 0) + 1
             self._rep_total += 1
+            self._rep_last_promote = name == "rep_promote_button"
             return [Tap(m.x, m.y, label=name), Wait(2.0)]
         return [Back(), Wait(1.5)]
 
