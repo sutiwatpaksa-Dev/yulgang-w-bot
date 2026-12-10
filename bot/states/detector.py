@@ -100,6 +100,7 @@ PRIORITY: list[tuple[str, State]] = [
     ("qi_page_title", State.QI_PAGE),
     ("strong_upgrade_row", State.STRONG_POPUP),
     ("reputation_title", State.REPUTATION_PAGE),
+    ("arena_title", State.ARENA_PAGE),
     ("quest_follow_button", State.QUEST_DETAIL),
     ("boss_challenge_row", State.BOSS_PROMPT),
     # the same row, faded in under the "ยินดีด้วยได้รับอุปกรณ์ใหม่" banner (text peaks ~190, not 200+)
@@ -287,6 +288,10 @@ class Detector:
                         fm = self._lib.find(frame, fname)
                         if fm is not None:
                             matches[fname] = fm
+                if state is State.ARENA_PAGE:
+                    am = self._lib.find(frame, "arena_challenge_button")
+                    if am is not None:
+                        matches["arena_challenge_button"] = am
                 if state is State.REPUTATION_PAGE:
                     for rname in ("rep_ready_button", "rep_claim_button", "rep_promote_button",
                                   "rep_goto_gem_row", "rep_goto_farm_row", "rep_goto_farm_row2",

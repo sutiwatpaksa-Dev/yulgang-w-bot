@@ -133,6 +133,7 @@ class BotConfig:
     faction_fate: bool = True  # faction screen: press "เป็นไปตามชะตากรรม" (game picks) instead of halting
     faction_fate_max: int = 3  # fate-button taps in a row before capture + halt
     reputation_taps_per_visit: int = 2  # presses of one reputation-page button per visit
+    arena_challenge_max: int = 5  # "ท้าทาย" presses (and the reputation row's "ไป" presses) per run on the arena page
     reputation_total_max: int = 12  # reputation-page presses over the run before capture + halt
     strong_interval_s: float = 45.0  # "แข็งแกร่ง" button (with a red dot) is pressed at most this often
     strong_total_max: int = 40  # presses of the "แข็งแกร่ง" button over the run (then ignored)
@@ -256,7 +257,7 @@ def load_config(path: str | Path) -> BotConfig:
                 "skin_reward_max_taps", "promo_chain_max", "promo_same_close_max",
                 "promo_back_max", "disconnect_max_confirms", "reward_max_taps", "offline_max_taps",
                 "login_max_taps", "char_create_max_taps", "quickuse_use_max", "faction_fate_max", "use_more_max", "mount_choice_max", "reputation_taps_per_visit",
-                "reputation_total_max", "quest_check_max", "event_rows_max", "gem_max_slot", "gem_visit_max", "gem_pick_max", "enhance_step", "enhance_press_max", "enhance_visit_max", "strong_total_max", "strong_popup_max", "qi_visit_max", "qi_total_max", "progress_quest_cells", "progress_recover_max_per_h"):
+                "reputation_total_max", "arena_challenge_max", "quest_check_max", "event_rows_max", "gem_max_slot", "gem_visit_max", "gem_pick_max", "enhance_step", "enhance_press_max", "enhance_visit_max", "strong_total_max", "strong_popup_max", "qi_visit_max", "qi_total_max", "progress_quest_cells", "progress_recover_max_per_h"):
         if key in values:
             _check_type(key, values[key], int)
     for key in ("auto_equip", "char_create_auto", "notify_toast", "notify_sound", "notify_disconnect",
@@ -390,7 +391,7 @@ def load_config(path: str | Path) -> BotConfig:
     for key in ("reward_no_button_s", "reward_max_taps", "reward_window_s",
                 "offline_no_button_s", "offline_max_taps", "login_max_taps",
                 "char_create_max_taps", "char_create_no_button_s", "quickuse_use_max", "faction_fate_max", "use_more_max", "mount_choice_max", "reputation_taps_per_visit",
-                "reputation_total_max", "quest_check_max", "gem_visit_max", "gem_pick_max", "enhance_step", "enhance_press_max", "enhance_visit_max", "strong_total_max", "strong_popup_max", "qi_visit_max", "qi_total_max"):
+                "reputation_total_max", "arena_challenge_max", "quest_check_max", "gem_visit_max", "gem_pick_max", "enhance_step", "enhance_press_max", "enhance_visit_max", "strong_total_max", "strong_popup_max", "qi_visit_max", "qi_total_max"):
         if getattr(cfg, key) <= 0:
             raise ConfigError(f"{key}: must be > 0")
     for key in ("notify_cooldown_s", "notify_exit_flush_s"):

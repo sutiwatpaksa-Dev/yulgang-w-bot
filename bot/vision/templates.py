@@ -162,6 +162,9 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     # "ตีบวกอุปกรณ์" of the condition row "ตีบวกอุปกรณ์ N ครั้ง" (rank III, box41 2026-12-10); the count is not in the template
     # "เสร็จสิ้นศึกจอมยุทธ์" of the condition row "เสร็จสิ้นศึกจอมยุทธ์ N ครั้ง" (rank III, box41 2026-12-10; the grey bar)
     "rep_goto_arena_row": TemplateSpec(0.85, (1050, 330, 1430, 520), "none"),
+    # "ศึกจอมยุทธ์" page (box41 2026-12-10): header, and the "ท้าทาย" button of the LAST (lowest score) opponent
+    "arena_title": TemplateSpec(0.90, (60, 20, 330, 80), "none"),
+    "arena_challenge_button": TemplateSpec(0.85, (1300, 640, 1580, 760), "none"),
     "rep_goto_enhance_row": TemplateSpec(0.85, (1050, 330, 1430, 520), "none"),
     # the game's own equipment card laid over the reputation page ("ตีบวกเดี๋ยวนี้", box41 2026-12-10): it hides the
     # third condition row, so its button is the way on (leads to the enhance page); 0.70: the game's tutorial ring glows over it (0.795), no other of 180 real frames passes 0.55

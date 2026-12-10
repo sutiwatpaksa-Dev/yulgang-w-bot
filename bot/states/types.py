@@ -40,6 +40,7 @@ class State(Enum):
     QI_GUIDE_DIALOG = auto()  # "เคล็ดลับ" box of "แนะนำจอมเทพ": not asked by the bot -> ยกเลิก (D59 P1)
     QI_GUIDE_VIEW = auto()    # another player's Qi plan page (view only): leave with its back arrow
     QI_PAGE = auto()        # "ปราณ" page: quest mode upgrades slots in rotation until the points run out
+    ARENA_PAGE = auto()     # "ศึกจอมยุทธ์" page: opponents with "ท้าทาย" buttons (reputation condition, D61 draft)
     ENHANCE_PAGE = auto()   # "ตีบวก" page: quest mode enhances equipment in tiers (D56)
     ENHANCE_EFFECT = auto() # "เอฟเฟกต์ใหม่" popup after a milestone enhance level: press its "ยืนยัน"
     GEM_PAGE = auto()       # "อัญมณี" page: quest mode fills gem slots in tiers (D56)

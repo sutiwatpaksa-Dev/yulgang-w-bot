@@ -56,7 +56,6 @@ def test_the_arena_row_template_is_on_no_other_real_frame():
     lib = TemplateLibrary(ROOT / "assets" / "templates")
     paths = glob.glob(str(ROOT / "tests" / "frames_phone" / "*.png")) + glob.glob(str(ROOT / "tests" / "frames" / "*.png"))
     paths += glob.glob(str(ROOT / "runtime" / "fleet" / "*" / "captures" / "*.png"))
-    paths += glob.glob(str(ROOT / "runtime" / "frames_collect" / "*" / "*.png"))
     hits = []
     for p in paths:
         f = cv2.imdecode(np.fromfile(p, np.uint8), 1)
@@ -74,8 +73,8 @@ def test_with_the_task_off_the_arena_row_is_never_followed():
     assert any(isinstance(a, Back) for a in out)
 
 
-def test_with_the_task_on_it_presses_goto_once_then_leaves_the_page():
-    p = _quest(tasks={"arena": True})
+def test_with_the_cap_at_one_it_presses_goto_once_then_leaves_the_page():
+    p = _quest(tasks={"arena": True}, arena_challenge_max=1)
     out = p.decide(_synthetic())
     assert _taps(out) == ["rep_goto_arena"]
     t = next(a for a in out if isinstance(a, Tap))

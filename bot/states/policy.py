@@ -24,8 +24,7 @@ LOCK_DRAG_MAX = 3  # lock-screen drags in a row without a healthy screen in betw
 LOCK_DRAG_UP = 190  # px the key is dragged up (tested on 4 box phones; 90 px is too short)
 UNLOCK_EXIT_S = 20.0  # a continuous-mode page this soon after a drag is left by the exit tap
 AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> halt
-LOCK_KEY_WAIT_S = 1.3
-ARENA_PROBE_MAX = 1  # the new "ศึกจอมยุทธ์" mode is unexplored: one press of its "ไป", then Back (the screen is captured)  # the lock key shows ~1.0 s after the wake tap and stays ~2.9 s: drag its spot inside that window
+LOCK_KEY_WAIT_S = 1.3  # the lock key shows ~1.0 s after the wake tap and stays ~2.9 s: drag its spot inside that window
 GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon",
                  "guide_more_text": "more_button", "guide_support_text": "support_tab",
                  "guide_equip_text": "gear_icon"}
@@ -156,7 +155,8 @@ class Policy:
         self._rep_goto_last: dict[str, float] = {}
         self._rep_taps: dict[str, int] = {}  # per-button presses on this visit of the reputation page
         self._rep_total = 0
-        self._arena_probes = 0  # presses of the arena condition's "ไป" this run (exploration: ARENA_PROBE_MAX)
+        self._arena_probes = 0  # presses of the arena condition's "ไป" this run (cap: arena_challenge_max)
+        self._arena_challenges = 0  # "ท้าทาย" presses this run (cap: arena_challenge_max)
         self._rep_last_promote = False  # the last reputation press was "เลื่อนขั้น"
         self._use_more_taps = 0
         self._mount_cycles = 0
@@ -409,6 +409,8 @@ class Policy:
             return self._lf.on_page(snap)
         if state is State.REPUTATION_PAGE:
             return self._on_reputation(snap, now)
+        if state is State.ARENA_PAGE:
+            return self._on_arena(snap)
         if state is State.GEM_PAGE:
             return self._gem.on_page(snap) if self._quest_mode else [Back(), Wait(1.5)]
         if state is State.GEM_PICKER:
@@ -1171,7 +1173,7 @@ class Policy:
         """(row template, task switch, tap label, cooldown s): the game's own "ไป" does the work."""
         return (("rep_goto_gem_row", "socket_gem", "rep_goto_gem", 0.0),
                 ("rep_goto_enhance_row", "enhance", "rep_goto_enhance", 0.0),  # "ตีบวกอุปกรณ์ N ครั้ง": the game leads to the enhance page
-                ("rep_goto_arena_row", "arena", "rep_goto_arena", 0.0),  # exploration only, see ARENA_PROBE_MAX
+                ("rep_goto_arena_row", "arena", "rep_goto_arena", 0.0),  # the arena page does the battles (_on_arena)
                 ("rep_goto_farm_row", "level_farm", "rep_goto_farm", self._cfg.rep_farm_cooldown_s),
                 ("rep_goto_farm_row2", "level_farm", "rep_goto_farm", self._cfg.rep_farm_cooldown_s))
 
@@ -1203,8 +1205,8 @@ class Policy:
                 row = snap.matches.get(row_name)
                 if row is None or abs(goto.y - row.y) >= 35 or not cfg.task_on(task):
                     continue
-                if task == "arena" and self._arena_probes >= ARENA_PROBE_MAX:
-                    continue  # the unfamiliar mode was looked at once: never pressed again this run
+                if task == "arena" and self._arena_probes >= cfg.arena_challenge_max:
+                    continue  # as many entries as battles needed: never more this run
                 last = self._rep_goto_last.get("farm" if label == "rep_goto_farm" else row_name)
                 if cooldown and last is not None and now - last < cooldown:
                     break  # the game is already working on it (hunting): leave the page
@@ -1238,6 +1240,18 @@ class Policy:
             self._rep_last_promote = name == "rep_promote_button"
             return [Tap(m.x, m.y, label=name), Wait(2.0)]
         return [Back(), Wait(1.5)]
+
+    def _on_arena(self, snap: Snapshot) -> list[Action]:
+        """"ศึกจอมยุทธ์" page: press the matched "ท้าทาย" of the last (lowest score) opponent, at most
+        arena_challenge_max times a run, with a picture of what comes next; otherwise leave. The battle
+        screens after a press are unexplored: they are handled as unknown screens (captured)."""
+        cfg = self._cfg
+        btn = snap.matches.get("arena_challenge_button")
+        if (not self._quest_mode or not cfg.task_on("arena") or btn is None
+                or self._arena_challenges >= cfg.arena_challenge_max):
+            return [Back(), Wait(1.5)]
+        self._arena_challenges += 1
+        return [Tap(btn.x, btn.y, label="arena_challenge"), Wait(4.0), Capture("arena_after_challenge")]
 
     def _on_mount_choice(self, snap: Snapshot) -> list[Action]:
         """Free 30-min trial mount. The "choose" button alone did nothing on the box phones (477 s
