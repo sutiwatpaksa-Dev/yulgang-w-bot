@@ -147,7 +147,9 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "enh_effect_title": TemplateSpec(0.7, (450, 60, 1150, 200), "none"),
     "enh_effect_confirm": TemplateSpec(0.85, (600, 760, 1000, 880), "none"),
     "enh_title": TemplateSpec(0.85, (60, 0, 300, 90), "none"),
-    "enh_button": TemplateSpec(0.85, (950, 790, 1200, 900), "none"),
+    # the "ตีบวก" button sits at x~1070 (older layout) or x~1228 (2026-12-10 patch added "ตีบวกออโต้" and
+    # pushed it right): the region covers both, the template itself is unchanged (0.99 on the new page)
+    "enh_button": TemplateSpec(0.85, (950, 790, 1400, 900), "none"),
     "enh_maxed": TemplateSpec(0.85, (950, 750, 1200, 850), "none"),
     "qcat_socket_gem": TemplateSpec(0.85, (0, 180, 380, 480), "none"),
     # D57 promotion requirement rows of the reputation page (looked up only there: the same "ไป"
