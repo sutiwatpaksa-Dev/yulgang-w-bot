@@ -238,6 +238,7 @@ class StatusFile:
         self._next: float | None = None
         self._state: str | None = None
         self._level: int | None = None
+        self._class: str | None = None
         self._online = True
         self._exp: int | None = None
         self._last_alert: dict | None = None
@@ -259,6 +260,8 @@ class StatusFile:
                 t = self._tasks.setdefault(task, {"taps": 0, "last": None})
                 t["taps"] += 1
                 t["last"] = self._stamp()
+        if snap.char_class is not None:  # D58: read on the character page only; keep it for the run
+            self._class = snap.char_class
         if snap.level is not None:  # keep the last confident reading (the badge is hidden by dialogs)
             self._level = snap.level
 
@@ -283,7 +286,7 @@ class StatusFile:
         try:
             data = {"updated_at": self._stamp(), "state": self._state, "online": self._online,
                     "last_alert": self._last_alert, "counters": dict(self._counters()),
-                    "exp_per_min": self._exp, "level": self._level, "tasks": self._tasks, "run_s": int(self._clock() - self._start),
+                    "exp_per_min": self._exp, "level": self._level, "char_class": self._class, "tasks": self._tasks, "run_s": int(self._clock() - self._start),
                     "exit": self._exit}
             tmp = self._path.with_name(self._path.name + ".tmp")
             tmp.write_text(json.dumps(data), encoding="utf-8")

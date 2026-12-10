@@ -98,6 +98,7 @@ TEMPLATE_SPECS: dict[str, TemplateSpec] = {
     "bot_page_title": TemplateSpec(0.8, (700, 100, 950, 175), "none"),
     # the "สกิน" wardrobe page (opened by a skin item's "ใช้"): left by Back
     "skin_page_title": TemplateSpec(0.85, (60, 15, 280, 85), "none"),
+    "char_page_title": TemplateSpec(0.85, (60, 15, 280, 85), "none"),  # D58: title of the "ตัวละคร" page
     "hud_bot_icon": TemplateSpec(0.7, (1060, 55, 1180, 100), "white"),  # HUD "บอท" label (not the cloud one, which sits far left)
     "skill_train_button": TemplateSpec(0.8, (1150, 760, 1480, 890), "none"),
     "equip_offer_button": TemplateSpec(0.8, (1000, 600, 1450, 800), "none"),

@@ -35,6 +35,7 @@ class State(Enum):
     BOUNTY_DIALOG = auto()  # "ยังมีจำนวนครั้งเควสที่เหลือให้รับ" leave prompt: press ยกเลิก
     STRONG_POPUP = auto()   # "แข็งแกร่ง" popup (active reward / upgrade skills / privilege): press the upgrade row
     LOCK_SCREEN = auto()    # the game's own lock screen (blue key, "Drag Lock icon to unlock"): drag the key up
+    CHAR_PAGE = auto()      # D58: the "ตัวละคร" page (class row): read the class, leave with Back
     SKIN_PAGE = auto()      # the "สกิน" wardrobe page (a skin item was used): leave with Back
     QI_GUIDE_DIALOG = auto()  # "เคล็ดลับ" box of "แนะนำจอมเทพ": not asked by the bot -> ยกเลิก (D59 P1)
     QI_GUIDE_VIEW = auto()    # another player's Qi plan page (view only): leave with its back arrow
@@ -105,6 +106,8 @@ class Snapshot:
     quest_row_y: int | None = None
     # progress watch P2: coarse signature of the quest panel text (bot.vision.quest_sig); None = unknown
     quest_sig: bytes | None = None
+    # D58: class read on the "ตัวละคร" page (bot.vision.charclass); None = not on it / unreadable
+    char_class: str | None = None
 
 
 # ---- actions: what the policy asks the executor to do --------------------------

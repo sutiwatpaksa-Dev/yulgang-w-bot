@@ -171,6 +171,7 @@ class BotConfig:
     notify_exit_flush_s: float = 15.0  # at exit wait this long for queued toasts to go out
     # structured run log (docs/logging.md): logs/events.jsonl + logs/run-summary.json
     runlog_enabled: bool = True
+    read_char_class: bool = True  # D58: open the "ตัวละคร" page once per run and read the class
     heartbeat_interval_s: float = 60.0  # one "heartbeat" event + summary refresh this often (> 0)
     # D37: character profile for account creation only; not used by the farming states yet
     char_class: str | None = None
@@ -257,7 +258,7 @@ def load_config(path: str | Path) -> BotConfig:
         if key in values:
             _check_type(key, values[key], int)
     for key in ("auto_equip", "char_create_auto", "notify_toast", "notify_sound", "notify_disconnect",
-                "notify_purchase", "runlog_enabled", "progress_recover"):
+                "notify_purchase", "runlog_enabled", "progress_recover", "read_char_class"):
         if key in values:
             _check_type(key, values[key], bool)
     for key in ("poll_interval_s", "stall_seconds", "death_window_s", "hp_low_ratio",

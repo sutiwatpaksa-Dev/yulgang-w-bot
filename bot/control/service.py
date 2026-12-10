@@ -15,7 +15,8 @@ from collections import deque
 from datetime import datetime
 from typing import Callable
 
-from bot.config import TASKS, ConfigError, default_tasks
+from bot.classes import VERIFIED_CLASSES, task_allowed_for_class
+from bot.config import CHAR_CLASSES, TASKS, ConfigError, default_tasks
 from bot.control import addscreen, files
 from bot.fleet.errors import FleetConfigError, FleetError
 
@@ -157,6 +158,20 @@ class ControlService:
 
     def capture_path(self, i: int):
         return files.latest_capture(self._cfg.paths.captures_dir(self._cfg.check_allowed(i)))
+
+    def _class_fields(self, i: int, st: dict) -> dict:
+        """D58: the class the bot read from the game wins over the one the config declares.
+        class_source: "read" | "declared" | None; class_mismatch: both known and different."""
+        declared = self._cfg.declared_class(i) if hasattr(self._cfg, "declared_class") else None
+        read = st.get("char_class") if isinstance(st.get("char_class"), str) else None
+        if read is not None and read not in CHAR_CLASSES:
+            read = None  # an odd value in a file is "unknown", never shown
+        cls = read or declared
+        return {"char_class": cls, "class_source": "read" if read else ("declared" if declared else None),
+                "class_mismatch": bool(read and declared and read != declared),
+                # D58: class-dependent tasks the bot skips for this class (None while the class is unknown)
+                "class_blocked": (None if cls is None else
+                                  [t for t in VERIFIED_CLASSES if not task_allowed_for_class(t, cls)])}
 
     def add_options(self) -> dict:
         return addscreen.options(self._cfg, self._adb_devices)
@@ -384,7 +399,7 @@ class ControlService:
                 "tasks_used": st.get("tasks") if isinstance(st.get("tasks"), dict) else {},
                 "online": st.get("online") if isinstance(st.get("online"), bool) else None,
                 "emulator": (bool(self._emus.get(i, False)) if self._emus is not None else None),
-                "char_class": (self._cfg.declared_class(i) if hasattr(self._cfg, "declared_class") else None),
+                **self._class_fields(i, st),
                 "note": self._notes.get(i), "can": can,
                 "summary": self._summaries.get(i)})
         newest = {}

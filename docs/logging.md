@@ -12,7 +12,7 @@
 |---|---|---|---|
 | `bot.log` (+ `.1` … `.5`) | 5 MB x 6 ไฟล์ | `bot/runner.py` | ล็อกข้อความปกติ (เปลี่ยนสถานะ, halt, สรุปตอนจบ) |
 | `alerts.log` (+ `.1` … `.3`) | 1 MB x 4 ไฟล์ | `bot/notify.py` | หนึ่งบรรทัดต่อการแจ้งเตือน (halt, disconnected, stalled ...) |
-| `status.json` | เขียนทับ (tmp แล้ว rename) | `bot/notify.py` | สถานะล่าสุด รีเฟรชทุก `notify_status_interval_s` และตอนมี alert / ตอนจบ |
+| `status.json` | เขียนทับ (tmp แล้ว rename) | `bot/notify.py` | สถานะล่าสุด รีเฟรชทุก `notify_status_interval_s` และตอนมี alert / ตอนจบ (ฟิลด์ `char_class` = อาชีพที่อ่านจากหน้า "ตัวละคร" ของเกม, D58; `null` = ยังไม่อ่าน) |
 | **`events.jsonl`** (+ `.1` … `.5`) | 5 MB x 6 ไฟล์ | `bot/runlog.py` | เหตุการณ์ของรันแบบ JSON Lines (ข้อ 3) |
 | **`run-summary.json`** | เขียนทับ (tmp แล้ว rename) | `bot/runrecorder.py` | สรุปรัน อัปเดตทุก heartbeat และตอนจบ (ข้อ 4) |
 | `captures/*.png` | ไม่หมุน (ลบเองได้) | `bot/states/executor.py` | ภาพหน้าจอจากเกมตอนเจอหน้าที่ไม่รู้จัก ฯลฯ **เป็นภาพจากเกม ห้ามส่งต่อ/commit** |

@@ -23,6 +23,7 @@ DEFAULT_POINTS: dict[str, tuple[int, int]] = {
     "tap_continue": (800, 450),          # centre of the screen on "แตะหน้าจอเพื่อดำเนินการต่อ"
     "skills_button": (1553, 572),        # lower half of the "วิชายุทธ์" icon: LDPlayer's key-mapping overlay (e.g. "R") covers the upper half
     "gear_icon": (1553, 668),         # lower half of the HUD "อุปกรณ์" icon (guide: "แตะเปิดหน้าอุปกรณ์"; key overlay covers the upper half)
+    "char_button": (1553, 450),          # lower half of the HUD "ตัวละคร" icon (visible after "เพิ่มเติม" opened the menu)
     "more_button": (1552, 350),          # lower half of the HUD's "เพิ่มเติม" icon (guide: "เรามาเรียนรู้วิชาตัวเบากันเถอะ"); its menu then holds "วิชายุทธ์"
     "support_tab": (415, 202),            # "ซัพพอร์ต" tab of the skills page (guide: "เลือกซัพพอร์ต", arrow points at it)
     "quit_cancel": (653, 618),           # "เล่นต่อ" on "ยืนยันออกจากเกมหรือไม่?" (never the right one)

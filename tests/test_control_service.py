@@ -437,3 +437,32 @@ def test_service_add_screen_refuses_without_adb(tmp_path):
     assert r.svc.add_options()["serials"] is None
     ok, reason = r.svc.add_screen({"index": 43, "label": "b", "serial": "S", "bot_config": "x"})
     assert not ok
+
+
+def _row_with_status(tmp_path, status, declared=None, monkeypatch=None):
+    r = Rig(tmp_path, indexes=(0, 2), states={2: "running"}, emus={0: True, 2: True})
+    if monkeypatch is not None:
+        monkeypatch.setattr(type(r.cfg), "declared_class", lambda self, i: declared)
+    d = r.cfg.paths.logs_dir(2)
+    d.mkdir(parents=True)
+    (d / "status.json").write_text(json.dumps(status), encoding="utf-8")
+    r.svc.drain()
+    return {x["index"]: x for x in r.svc.state()["instances"]}[2]
+
+
+def test_class_read_from_the_game_wins_over_declared(tmp_path, monkeypatch):
+    row = _row_with_status(tmp_path, {"state": "FARMING", "char_class": "sword"}, declared="healer", monkeypatch=monkeypatch)
+    assert row["char_class"] == "sword" and row["class_source"] == "read" and row["class_mismatch"] is True
+    assert row["class_blocked"] == ["skills", "qi_upgrade"]
+
+
+def test_class_declared_only_and_unknown(tmp_path, monkeypatch):
+    row = _row_with_status(tmp_path, {"state": "FARMING"}, declared="healer", monkeypatch=monkeypatch)
+    assert (row["char_class"], row["class_source"], row["class_mismatch"], row["class_blocked"]) == ("healer", "declared", False, [])
+    row = _row_with_status(tmp_path / "b", {"state": "FARMING"}, monkeypatch=monkeypatch)
+    assert (row["char_class"], row["class_source"], row["class_blocked"]) == (None, None, None)
+
+
+def test_odd_class_value_in_status_is_ignored(tmp_path):
+    row = _row_with_status(tmp_path, {"state": "FARMING", "char_class": "wizard"})
+    assert row["char_class"] is None

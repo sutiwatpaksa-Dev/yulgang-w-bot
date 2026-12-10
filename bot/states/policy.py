@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Callable
 
 from bot.config import BotConfig
+from bot.classes import task_allowed_for_class
 from bot.states.detector import PROMO_MONEY, PROMO_X, REWARD_BUTTONS
 from bot.states.quest_categories import CATEGORIES
 from bot.tasks.enhance import Enhance
@@ -77,6 +78,13 @@ class Policy:
         self._lf = LevelFarm(cfg)
         self._qip = QiPlan()
         self._skin_backs = 0
+        # D58: class read from the "ตัวละคร" page (once per run; None = unknown, never guessed)
+        self.char_class: str | None = None
+        self.class_gated: dict[str, int] = {}  # task -> times skipped because the class is unverified
+        self._class_tries = 0
+        self._class_last: float | None = None
+        self._farm_first: float | None = None
+        self._char_backs = 0
         self.category_skipped: dict[str, int] = {}  # D55: rows seen while their task is off
         self._strong_last: float | None = None
         self._strong_total = 0
@@ -249,6 +257,8 @@ class Policy:
             self._bounty_taps = 0
         if state is not State.SKIN_PAGE:
             self._skin_backs = 0
+        if state is not State.CHAR_PAGE:
+            self._char_backs = 0
         if state not in (State.QI_GUIDE_DIALOG, State.QI_GUIDE_VIEW):
             self._qip.leave()
         if state is not State.BOUNTY_DIALOG:
@@ -403,6 +413,13 @@ class Policy:
             return self._on_bounty_page(snap)
         if state is State.BOUNTY_DIALOG:
             return self._on_bounty_dialog(snap)
+        if state is State.CHAR_PAGE:
+            if snap.char_class is not None:
+                self.char_class = snap.char_class
+            self._char_backs += 1
+            if self._char_backs > 4:
+                return [Capture("char_page_stuck"), Halt("the character page does not close with Back: check by hand")]
+            return [Back(), Wait(1.5)]
         if state is State.SKIN_PAGE:
             self._skin_backs += 1
             if self._skin_backs > 4:
@@ -601,7 +618,7 @@ class Policy:
         can be trained -> "ฝึกปรือ"; nothing left to press -> Back. Every tap is placed from a
         dot/template matched in this frame; a target that keeps being pressed without the page
         changing stops the bot (no endless loop)."""
-        if not self._quest_mode or not self._cfg.task_on("skills"):
+        if not self._quest_mode or not self._task_on("skills"):
             return [Back(), Wait(1.5)]
         for name, dx, dy in self._SKILLS_STEPS:
             if name == "red_dot_tab" and "red_dot_tab_2" in snap.matches:
@@ -950,7 +967,43 @@ class Policy:
         self._promo_closes.append((now, name, m.x, m.y))
         return out + [Tap(m.x, m.y, label="promo_close"), Wait(cfg.promo_close_wait_s)]
 
+    def _task_on(self, name: str) -> bool:
+        """cfg.task_on plus the D58 class gate (a class read from the game that the task is not verified for)."""
+        if not self._cfg.task_on(name):
+            return False
+        if task_allowed_for_class(name, self.char_class):
+            return True
+        self.class_gated[name] = self.class_gated.get(name, 0) + 1
+        return False
+
+    _CLASS_SETTLE_S = 20.0   # D58: HUD must have been up this long before the page is opened
+    _CLASS_RETRY_S = 45.0
+    _CLASS_TRIES = 3
+
+    def _maybe_read_class(self, now: float) -> list[Action]:
+        """D58: open the "ตัวละคร" page (HUD menu "เพิ่มเติม" -> icon) once to read the class; read-only.
+        Try 1 and 3 open the menu first; try 2 assumes the menu is already open. Gives up quietly."""
+        if (not self._cfg.read_char_class or self.char_class is not None
+                or self._class_tries >= self._CLASS_TRIES):
+            return []
+        if self._farm_first is None:
+            self._farm_first = now
+        if (now - self._farm_first < self._CLASS_SETTLE_S or self._dungeon_window_active(now)
+                or (self._last_promo is not None and now - self._last_promo < self._cfg.promo_settle_s)
+                or (self._class_last is not None and now - self._class_last < self._CLASS_RETRY_S)):
+            return []
+        self._class_tries += 1
+        self._class_last = now
+        icon = [Tap(*self._cfg.point("char_button"), label="char_page_icon"), Wait(3.0)]
+        if self._class_tries == 2:
+            return icon
+        return [Tap(*self._cfg.point("more_button"), label="char_page_more"), Wait(2.0)] + icon
+
     def _on_farming(self, now: float, snap: Snapshot | None = None) -> list[Action]:
+        # only on a real FARMING frame: never from the guide / auto-mode fallbacks that reuse this method
+        read = self._maybe_read_class(now) if snap is not None and snap.state is State.FARMING else []
+        if read:
+            return read
         if not self._quest_mode:
             if (self._cfg.mode == "level" and snap is not None and not self._dungeon_window_active(now)
                     and not (self._last_promo is not None and now - self._last_promo < self._cfg.promo_settle_s)):
@@ -964,7 +1017,7 @@ class Policy:
         if last is not None and now - last < self._cfg.quest_tap_interval_s:
             return []
         sb = snap.matches.get("strong_button_label") if snap is not None else None
-        if (sb is not None and self._cfg.task_on("qi_upgrade") and self._strong_total < self._cfg.strong_total_max
+        if (sb is not None and self._task_on("qi_upgrade") and self._strong_total < self._cfg.strong_total_max
                 and (self._strong_last is None or now - self._strong_last >= self._cfg.strong_interval_s)):
             # D51: the "แข็งแกร่ง" button shows a red dot (detector checked) -> open its popup
             self._strong_last = now
@@ -1022,7 +1075,7 @@ class Policy:
 
     def _on_strong_popup(self, snap: Snapshot) -> list[Action]:
         row = snap.matches.get("strong_upgrade_row")
-        if (not self._cfg.task_on("qi_upgrade") or row is None
+        if (not self._task_on("qi_upgrade") or row is None
                 or self._strong_popup_taps >= self._cfg.strong_popup_max):
             return [Back(), Wait(1.5)]
         self._strong_popup_taps += 1
@@ -1032,7 +1085,7 @@ class Policy:
         """D51: upgrade the red-dotted slots in rotation (select slot, press "อัปเกรด" once, next
         slot) until the button's red dot is gone (points 0/1). Taps come from this frame's dots."""
         btn = snap.matches.get("qi_upgrade_button")
-        if not self._cfg.task_on("qi_upgrade") or btn is None or "qi_upgrade_dot" not in snap.matches:
+        if not self._task_on("qi_upgrade") or btn is None or "qi_upgrade_dot" not in snap.matches:
             return [Back(), Wait(1.5)]
         if self._qi_visit >= self._cfg.qi_visit_max or self._qi_total >= self._cfg.qi_total_max:
             return [Capture("qi_page_stuck"), Back(), Wait(1.5)]

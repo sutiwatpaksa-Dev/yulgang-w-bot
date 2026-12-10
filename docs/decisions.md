@@ -463,5 +463,5 @@ D4 (อ่านจอ + ส่ง input) และ D5 (แยก driver/logic) 
 ### D58 อัปเดต 2026-12-10 — ตัวอ่านอาชีพจากหน้า "ตัวละคร" (Decided: ผู้ใช้สั่งทำต่อ)
 - `bot/vision/charclass.py::read_class(lib, frame)` อ่านแถว "คลาส" (ROI 1270,177–1450,223) ด้วยเทมเพลต `class_<อาชีพ>` เกณฑ์ 0.95 (ตัวจริง 1.00, ตัวอื่นสูงสุด 0.91 = นักดาบ↔นักทวน) ไม่ผ่าน → None (ไม่เดา)
 - มีเทมเพลตแล้ว: sword, ninja, spear, saber, healer; **ยังไม่มี harp (นักพิณ), archer (นักธนู)** → อ่านเป็น None และอาชีพนั้นยังปิดไว้ตาม D58
-- ยังไม่ต่อเข้า runtime (state เปิดหน้า "ตัวละคร" + เขียน `char_class` ลง status.json) — รอเฟสถัดไป
+- **ต่อเข้า runtime แล้ว (2026-12-10, ผู้ใช้อนุมัติ A–E):** `State.CHAR_PAGE`, `Policy._maybe_read_class`, `status.json` `char_class`, ตาราง `bot/classes.py` (skills/qi_upgrade ยืนยันเฉพาะหมอ; อาชีพอื่นที่อ่านได้ → ข้ามงาน), แผงแสดงที่มา/เตือน · รายละเอียด/ผลทดสอบจริง/ที่ค้าง: `docs/char-class-runtime-design.md`
 - เฟรมจริงอยู่ tests/frames/th_char_page_*.png (git-ignored; เทสต์ข้ามเองถ้าไม่มี)

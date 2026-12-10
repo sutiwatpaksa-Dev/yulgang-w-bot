@@ -38,3 +38,13 @@ def no_real_git(monkeypatch):
     except ImportError:
         return
     monkeypatch.setattr("bot.runrecorder.git_commit", lambda *a, **k: "testcommit")
+
+
+@pytest.fixture(autouse=True)
+def _no_class_read_outside_its_own_tests(request, monkeypatch):
+    """D58: the one-off "open the character page" taps would shift the timing tests of every other
+    farming behaviour; only tests/test_char_page.py exercises them."""
+    if request.module.__name__.endswith("test_char_page"):
+        return
+    from bot.states.policy import Policy
+    monkeypatch.setattr(Policy, "_maybe_read_class", lambda self, now: [])

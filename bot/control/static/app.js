@@ -53,7 +53,7 @@
   };
   // D58: skills / character upgrades depend on the class; the panel always names it
   var CLASS_TH = {sword: 'นักดาบ', ninja: 'นินจา', spear: 'นักทวน', saber: 'นักกระบี่',
-                  healer: 'หมอ', archer: 'นักธนู'};
+                  healer: 'หมอ', archer: 'นักธนู', harp: 'นักพิณ'};
   var CLASS_TASKS = { skills: 1, qi_upgrade: 1 };
   var ABORT_TH = {
     low_ram: 'หยุดฉุกเฉิน: RAM ว่างต่ำเกินไป บอททุกตัวถูกสั่งหยุดแล้ว',
@@ -323,7 +323,7 @@
     c.fExp.textContent = (row.exp_per_min === null || row.exp_per_min === undefined) ? '—' : String(row.exp_per_min);
     var cls = row.char_class ? (CLASS_TH[row.char_class] || row.char_class) : null;
     c.fClass.textContent = cls || 'ไม่ทราบ';
-    c.fClass.title = cls ? 'อาชีพที่ระบุใน config' : 'ไม่ได้ระบุอาชีพ: ใช้ตัวที่เกมแนะนำ (ดูได้ในหน้า "ตัวละคร" ของเกม)';
+    c.fClass.title = cls ? (row.class_source === 'read' ? 'อ่านจากหน้า "ตัวละคร" ของเกม' : 'อาชีพที่ระบุใน config (บอทยังไม่ได้อ่านจากเกม)') : 'ไม่ได้ระบุอาชีพ: ใช้ตัวที่เกมแนะนำ (ดูได้ในหน้า "ตัวละคร" ของเกม)';
     c.fClass.classList.toggle('unknown', !cls);
     c.fLv.textContent = (row.level === null || row.level === undefined) ? '—' : String(row.level);
     c.fRestarts.textContent = String(row.restarts);
@@ -341,9 +341,17 @@
     c.root.classList.toggle('idle', !!STARTABLE[row.state] && row.state !== 'needs_human' && row.state !== 'failed');
 
     var classOn = Object.keys(CLASS_TASKS).filter(function (n) { return c.taskBoxes[n] && c.taskBoxes[n].checked; });
-    c.fClassWarn.textContent = '⚠ งานที่ขึ้นกับอาชีพ (' + classOn.map(function (n) { return TASK_SHORT[n] || n; }).join(', ')
-      + ') ยังไม่ได้ยืนยันกับทุกอาชีพ' + (cls ? '' : ' — อาชีพของเครื่องนี้ยังไม่ทราบ');
-    c.fClassWarn.classList.toggle('hidden', classOn.length === 0);
+    var blocked = Array.isArray(row.class_blocked) ? row.class_blocked : null;
+    var warnOn = blocked ? classOn.filter(function (n) { return blocked.indexOf(n) >= 0; }) : classOn;
+    var names = warnOn.map(function (n) { return TASK_SHORT[n] || n; }).join(', ');
+    c.fClassWarn.textContent = blocked
+      ? '⚠ อาชีพ' + cls + ': งาน (' + names + ') ยังไม่ได้ยืนยันกับอาชีพนี้ บอทจะข้ามงานนี้'
+      : '⚠ งานที่ขึ้นกับอาชีพ (' + names + ') ยังไม่ได้ยืนยันกับทุกอาชีพ — อาชีพของเครื่องนี้ยังไม่ทราบ';
+    if (warnOn.length === 0) { c.fClassWarn.textContent = '⚠'; }
+    if (row.class_mismatch) {
+      c.fClassWarn.textContent += (warnOn.length ? ' · ' : ' ') + 'ค่าใน config ไม่ตรงกับที่อ่านจากเกม';
+    }
+    c.fClassWarn.classList.toggle('hidden', warnOn.length === 0 && !row.class_mismatch);
     var editable = !!STARTABLE[row.state];
     c.row = row;
     Object.keys(c.taskBoxes).forEach(function (n) {

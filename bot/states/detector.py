@@ -6,6 +6,7 @@ import numpy as np
 
 from bot.states.quest_categories import CATEGORIES
 from bot.states.types import Snapshot, State
+from bot.vision.charclass import read_class
 from bot.vision.bars import read_bar
 from bot.vision.equip_list import read_view
 from bot.vision.def_box import DefStabilizer, read_def_box
@@ -119,6 +120,7 @@ PRIORITY: list[tuple[str, State]] = [
     # เรียนรู้ได้", name what the red dots already show; its script follows the dots) and above
     # the generic menu so the page is not closed by Back
     ("skills_page_title", State.SKILLS_PAGE),
+    ("char_page_title", State.CHAR_PAGE),  # D58: above the generic menu back arrow it shares
     ("skin_page_title", State.SKIN_PAGE),
     ("guide_bubble", State.GUIDE_HINT),
     # Full-screen menus share this back arrow with the character-select screen (listed above,
@@ -255,6 +257,8 @@ class Detector:
                     if btn is not None:
                         matches["qi_upgrade_button"] = btn
                     matches.update(classify_qi_dots(self._dot_finder(frame)))
+                if state is State.CHAR_PAGE:
+                    return Snapshot(state, app=current_app, matches=matches, char_class=read_class(self._lib, frame))
                 if state is State.SKILLS_PAGE:
                     matches.update(classify_skill_dots(self._dot_finder(frame)))
                     train = self._lib.find(frame, "skill_train_button")

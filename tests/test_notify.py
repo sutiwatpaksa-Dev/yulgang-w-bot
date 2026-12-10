@@ -572,7 +572,7 @@ def test_status_fields_and_values(tmp_path):
     st.write()
     s = read_status(tmp_path)
     assert set(s) == {"updated_at", "state", "online", "last_alert", "counters", "exp_per_min",
-                      "level", "run_s", "exit", "tasks"}
+                      "level", "char_class", "run_s", "exit", "tasks"}
     assert s["state"] == "FARMING" and s["online"] is True
     assert s["exp_per_min"] == 321 and s["run_s"] == 125 and s["exit"] is None
     assert s["counters"] == {"stalled": 2} and s["last_alert"] is None
@@ -1010,3 +1010,15 @@ def test_status_counts_taps_per_task(tmp_path):
     st.write()
     t = read_status(tmp_path)["tasks"]
     assert t["qi_upgrade"]["taps"] == 2 and set(t) == {"qi_upgrade"}
+
+
+def test_status_keeps_the_class_read_from_the_game(tmp_path):
+    from bot.states.types import Snapshot
+    from types import SimpleNamespace
+    st, clock = make_status(tmp_path)
+    st.write()
+    assert read_status(tmp_path)["char_class"] is None
+    st.observe(SimpleNamespace(snapshot=Snapshot(State.CHAR_PAGE, char_class="spear")), online=True)
+    st.observe(SimpleNamespace(snapshot=Snapshot(State.FARMING)), online=True)
+    st.write()
+    assert read_status(tmp_path)["char_class"] == "spear"
