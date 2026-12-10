@@ -10,7 +10,7 @@ from bot.vision.templates import TemplateLibrary
 
 FRAMES = Path(__file__).parent / "frames"
 CASES = {"sword": "th_char_page_sword.png", "ninja": "th_char_page_ninja.png",
-         "spear": "th_char_page_spear.png", "saber": "th_char_page_saber.png",
+         "spear": "th_char_page_spear.png", "saber": "th_char_page_saber.png", "harp": "th_char_page_harp.png",
          "healer": "th_char_page1.png"}
 
 
