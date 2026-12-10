@@ -213,7 +213,9 @@ def test_guide_unknown_grace_default_and_validation(tmp_path):
 # ---- D52 task switches ----
 def test_tasks_default_by_mode():
     from bot.config import TASKS, default_tasks
-    assert all(default_tasks("quest").values()) and set(default_tasks("quest")) == set(TASKS)
+    # "arena" (unexplored game mode, rep. condition probe) is the one task that is never on unless a config names it
+    assert {t for t, on in default_tasks("quest").items() if not on} == {"arena"}
+    assert set(default_tasks("quest")) == set(TASKS)
     assert [t for t, on in default_tasks("level").items() if on] == ["bot_page"]
     assert not any(default_tasks("monster").values())
 

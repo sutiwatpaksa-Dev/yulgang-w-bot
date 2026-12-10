@@ -18,7 +18,7 @@ from bot.ui_points import DEFAULT_POINTS
 MODES = ("monster", "level", "quest")
 # D52: optional sub-tasks that can be switched per instance (everything else is mandatory)
 TASKS = ("side_quests", "reputation", "qi_upgrade", "skills", "bot_page", "boss_challenge", "exp_dungeon",
-         "socket_gem", "enhance", "level_farm")
+         "socket_gem", "enhance", "level_farm", "arena")
 # defaults when `tasks` does not name one: quest mode does all of them, the farm modes none
 # (bot_page also runs in level mode)
 # (boss_challenge keeps its old behaviour: the prompt is accepted in quest mode only)
@@ -189,6 +189,8 @@ class BotConfig:
         """Is optional task `name` enabled? Explicit `tasks` entry, else on in quest mode only."""
         if name in self.tasks:
             return bool(self.tasks[name])
+        if name == "arena":  # unexplored game mode: only ever on when a config names it
+            return False
         if name == "bot_page":
             return self.mode in ("level", "quest")
         return self.mode == "quest"
