@@ -211,6 +211,18 @@ def test_enhance_bottom_of_the_visible_list_scrolls_and_the_list_end_backs_out()
     assert any(isinstance(a, Back) for a in out)
 
 
+def test_enhance_short_list_ends_at_its_last_row_instead_of_tapping_empty_space():
+    """fresh4/6 2026-12-11: five rows (all +5, tier reached), last row selected at y=673; the row 'below' is
+    empty space inside the list area: the bot tapped (450, 788) 2,500 times in 3.5 h."""
+    rows = tuple(RowInfo(y, level=5) for y in (212, 327, 442, 557, 673))
+    s = Snapshot(State.ENHANCE_PAGE, equip=view(673, rows), matches={"enh_maxed": Match(1070, 800, 1.0)})
+    e = enh(s)
+    for _ in range(3):
+        out = e.on_page(s)
+        assert not any(isinstance(a, Tap) and a.label == "enh_row" and a.y > 700 for a in out), out
+    assert any(isinstance(a, Back) for a in out)
+
+
 def test_enhance_task_off_backs_out():
     off = Enhance(cfg(tasks={"enhance": False})).on_page(snap_of("th_enhance_page1"))
     assert any(isinstance(a, Back) for a in off) and not taps(off)

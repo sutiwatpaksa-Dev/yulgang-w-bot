@@ -93,6 +93,8 @@ class Enhance:
             below = view.selected + ROW_PITCH
             if below > ROW_LAST_Y:
                 return self._swipe(snap, SCROLL_DOWN, "down")  # more rows below: scroll, or the end
+            if not any(abs(r.cy - below) <= ROW_PITCH // 2 for r in view.rows):
+                return [Back(), Wait(1.5)]  # a short list: no row below (never tap empty space)
             self._row_key = None
             return [Tap(ROW_TAP_X, below, label="enh_row"), Wait(1.5)]
         btn = snap.matches.get("enh_button")
