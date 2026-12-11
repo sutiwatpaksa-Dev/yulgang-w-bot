@@ -44,7 +44,7 @@ def test_learnnew_presses_the_more_button():
 
 def test_skills_bubble_on_an_unverified_class_halts_instead_of_looping():
     p = Policy(BotConfig(ldplayer_path=r"D:\LD", mode="quest"), Clock())
-    p.char_class = "archer"   # read from the game; skills are verified for healer only
+    p.char_class = "sword"   # read from the game; skills are verified for healer and archer only
     s = Snapshot(State.GUIDE_HINT, matches={"guide_text:skills": Match(1300, 335, 0.8)})
     out = p.decide(s)
     assert any(isinstance(a, Halt) for a in out) and not any(isinstance(a, Tap) for a in out)
