@@ -64,7 +64,29 @@ def test_ninja_skills_page_finders():
     assert abs(d["red_dot_slot"].x - 44 - 554) <= 6 and abs(d["red_dot_slot"].y + 44 - 300) <= 6
 
 
+def test_harp_skills_page_finders():
+    """Harp starts on the support tab: one tab dot (the right tab), one trainable slot."""
+    f = load("th_skills_harp1.png")
+    lib = TemplateLibrary("assets/templates")
+    assert lib.find(f, "skills_page_title") is not None
+    train = lib.find(f, "skill_train_button")
+    assert train is not None and abs(train.x - 1312) <= 6 and abs(train.y - 827) <= 6
+    d = classify_skill_dots(find_red_dots(f))
+    assert abs(d["red_dot_slot"].x - 44 - 554) <= 6 and "red_dot_tab" in d
+
+
+def test_saber_skills_page_finders():
+    f = load("th_skills_saber1.png")
+    lib = TemplateLibrary("assets/templates")
+    assert lib.find(f, "skills_page_title") is not None
+    train = lib.find(f, "skill_train_button")
+    assert train is not None and abs(train.x - 1312) <= 6 and abs(train.y - 827) <= 6
+    d = classify_skill_dots(find_red_dots(f))
+    assert abs(d["red_dot_tab"].x - 60 - 281) <= 6 and abs(d["red_dot_tab_2"].x - 60 - 415) <= 6
+    assert abs(d["red_dot_slot"].x - 44 - 554) <= 6
+
+
 def test_archer_is_now_allowed_to_train_skills():
     from bot.classes import task_allowed_for_class as ok
     assert ok("skills", "archer") and ok("skills", "healer")
-    assert ok("skills", "sword") and ok("skills", "spear") and ok("skills", "ninja") and not ok("skills", "harp") and not ok("qi_upgrade", "archer")
+    assert ok("skills", "sword") and ok("skills", "spear") and ok("skills", "ninja") and ok("skills", "harp") and ok("skills", "saber") and not ok("qi_upgrade", "archer")
