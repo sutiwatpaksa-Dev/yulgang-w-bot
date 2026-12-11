@@ -31,6 +31,7 @@ GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_
 # D61: bubble text recognised by the shape of its glyphs (bot.vision.guide_text; the template route
 # above scores 0.2-0.4 on the box phones): class -> the button it names
 GUIDE_CLASS_TARGETS = {"more": "more_button", "skills": "skills_button",
+                       "learnnew": "more_button",  # "รีบไปเรียนรู้วิชายุทธ์ใหม่สิ!" (Lv.3-4): names the same menu
                        "equip": "gear_icon", "equipopen": "gear_icon"}
 # Recognised bubbles that only inform ("tap the main quest", a warp tip, "EXP dungeon is open"):
 # nothing to press for them and they may stay on screen for minutes, so they never halt the bot.
@@ -1004,7 +1005,7 @@ class Policy:
 
     _CLASS_SETTLE_S = 20.0   # D58: HUD must have been up this long before the page is opened
     _CLASS_RETRY_S = 45.0
-    _CLASS_TRIES = 3
+    _CLASS_TRIES = 5   # fresh4 2026-12-11: popups ate the first two tries, the third read it
 
     def _maybe_read_class(self, now: float) -> list[Action]:
         """D58: open the "ตัวละคร" page (HUD menu "เพิ่มเติม" -> icon) once to read the class; read-only.

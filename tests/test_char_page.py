@@ -88,14 +88,14 @@ def test_known_class_is_not_opened_again():
     assert not any(isinstance(a, Tap) and str(a.label).startswith("char_page") for a in out)
 
 
-def test_gives_up_after_three_tries_without_halt():
+def test_gives_up_after_five_tries_without_halt():
     p, c = pol()
     seen = 0
     for i in range(10):
         out = _farm(p, c, 30 + i * 60)
         seen += any(isinstance(a, Tap) and a.label == "char_page_icon" for a in out)
         assert not any(isinstance(a, Halt) for a in out)
-    assert seen == 3
+    assert seen == 5  # every try taps the icon (try 2 alone, the others after "เพิ่มเติม")
 
 
 def test_read_class_off_in_config():
