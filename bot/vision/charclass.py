@@ -1,7 +1,7 @@
 """D58: read the character's class from the "คลาส" row of the "ตัวละคร" page (read-only, no taps).
 
-One template per class (assets/templates/class_<name>.png). Classes without a template yet
-(harp, archer) are never returned: an unreadable row gives None ("unknown"), never a guess.
+One template per class (assets/templates/class_<name>.png). A class without a template is never returned:
+an unreadable row gives None ("unknown"), never a guess.
 """
 from __future__ import annotations
 

@@ -14,7 +14,7 @@ from bot.vision.templates import TemplateLibrary
 ROOT = Path(__file__).resolve().parent.parent
 PKG = "com.efun.aerxjhw.sea.ld"
 CASES = {"sword": "th_char_page_sword", "ninja": "th_char_page_ninja", "spear": "th_char_page_spear",
-         "saber": "th_char_page_saber", "harp": "th_char_page_harp", "healer": "th_char_page1"}
+         "saber": "th_char_page_saber", "harp": "th_char_page_harp", "healer": "th_char_page1", "archer": "th_char_page_archer"}
 
 
 class Clock:
