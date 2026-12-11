@@ -41,7 +41,18 @@ def test_sword_skills_page_finders():
     assert "red_dot_tab_2" not in d
 
 
+def test_spear_skills_page_finders():
+    f = load("th_skills_spear1.png")
+    lib = TemplateLibrary("assets/templates")
+    assert lib.find(f, "skills_page_title") is not None
+    train = lib.find(f, "skill_train_button")
+    assert train is not None and abs(train.x - 1312) <= 6 and abs(train.y - 827) <= 6
+    d = classify_skill_dots(find_red_dots(f))
+    assert abs(d["red_dot_tab"].x - 60 - 281) <= 6 and abs(d["red_dot_tab_2"].x - 60 - 415) <= 6
+    assert abs(d["red_dot_slot"].x - 44 - 554) <= 6
+
+
 def test_archer_is_now_allowed_to_train_skills():
     from bot.classes import task_allowed_for_class as ok
     assert ok("skills", "archer") and ok("skills", "healer")
-    assert ok("skills", "sword") and not ok("skills", "spear") and not ok("qi_upgrade", "archer")
+    assert ok("skills", "sword") and ok("skills", "spear") and not ok("skills", "ninja") and not ok("qi_upgrade", "archer")
