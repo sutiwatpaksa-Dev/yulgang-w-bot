@@ -40,3 +40,20 @@ def test_learnnew_presses_the_more_button():
     out = p.decide(s)
     assert [(a.x, a.y) for a in out if isinstance(a, Tap)] == [p._cfg.point("more_button")]
     assert not any(isinstance(a, Halt) for a in out)
+
+
+def test_skills_bubble_on_an_unverified_class_halts_instead_of_looping():
+    p = Policy(BotConfig(ldplayer_path=r"D:\LD", mode="quest"), Clock())
+    p.char_class = "archer"   # read from the game; skills are verified for healer only
+    s = Snapshot(State.GUIDE_HINT, matches={"guide_text:skills": Match(1300, 335, 0.8)})
+    out = p.decide(s)
+    assert any(isinstance(a, Halt) for a in out) and not any(isinstance(a, Tap) for a in out)
+
+
+def test_skills_bubble_on_healer_or_unread_class_still_presses():
+    for cls in ("healer", None):
+        p = Policy(BotConfig(ldplayer_path=r"D:\LD", mode="quest"), Clock())
+        p.char_class = cls
+        s = Snapshot(State.GUIDE_HINT, matches={"guide_text:skills": Match(1300, 335, 0.8)})
+        out = p.decide(s)
+        assert [(a.x, a.y) for a in out if isinstance(a, Tap)] == [p._cfg.point("skills_button")]

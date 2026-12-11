@@ -614,10 +614,10 @@ class Policy:
         # texts we have mapped; never guess for an unknown one.
         for text, point in GUIDE_TARGETS.items():
             if text in snap.matches:
-                return [Tap(*self._cfg.point(point), label=point), Wait(2.0)]
+                return self._guide_press(point)
         for cls, point in GUIDE_CLASS_TARGETS.items():
             if f"guide_text:{cls}" in snap.matches:
-                return [Tap(*self._cfg.point(point), label=point), Wait(2.0)]
+                return self._guide_press(point)
         # Unknown text: often just a tip ("ใช้ยันต์ดินทิพย์สามารถวาร์ปรวดเร็วได้"), so do not stop
         # at once. Keep a picture, carry on with the quest panel, and halt only if it stays.
         self._guide_repeats = 0  # repeat guard is for mapped bubbles; unknown ones use the grace
@@ -633,6 +633,16 @@ class Policy:
                     Halt("an unknown guide bubble stayed open: add its text template to "
                          "GUIDE_TARGETS (see captures/)")]
         return self._on_farming(now)
+
+    def _guide_press(self, point: str) -> list[Action]:
+        """Press the button a guide bubble names. The skills page is class-gated (D58): when the read
+        class is unverified for it, the page would only be left again and the bubble would send the bot
+        back for ever, so stop with a clear reason instead of looping."""
+        if point == "skills_button" and not self._task_on("skills"):
+            return [Capture("guide_skills_class_unverified"),
+                    Halt(f"the game's tutorial wants the skills page but skills are not verified for class "
+                         f"{self.char_class}: do that step by hand, or verify the class (bot/classes.py)")]
+        return [Tap(*self._cfg.point(point), label=point), Wait(2.0)]
 
     # offsets from a red dot to the centre of what it marks (measured on the real page, 1600x900)
     _SKILLS_STEPS = (("red_dot_tab_2", -60, 21), ("red_dot_tab", -60, 21), ("red_dot_slot", -44, 44),
