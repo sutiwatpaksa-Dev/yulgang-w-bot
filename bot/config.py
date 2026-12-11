@@ -162,6 +162,7 @@ class BotConfig:
     notify_cooldown_s: float = 900.0  # at most one alert per kind per this long (halt/exit/back_online exempt)
     notify_stall_s: float = 600.0  # EXP/min 0 this long in FARMING/AUTO_MODE -> alert; 0 = off
     notify_no_progress_s: float = 1800.0  # none of farming/dungeon/boss this long -> alert; 0 = off
+    no_progress_halt_s: float = 3600.0  # in game but no farming/dungeon/boss screen this long -> Capture + Halt (C4); 0 = off
     notify_no_signal_s: float = 300.0  # P1 progress watch: no EXP > 0 / dungeon / boss this long in-game -> alert; 0 = off
     progress_recover: bool = False  # P3: the recovery ladder on no signal (quest mode only; needs notify_no_signal_s > 0)
     progress_recover_max_per_h: int = 2  # P3: restarts of the game per hour, then halt (> 0)
@@ -397,7 +398,7 @@ def load_config(path: str | Path) -> BotConfig:
     for key in ("notify_cooldown_s", "notify_exit_flush_s"):
         if getattr(cfg, key) < 0:
             raise ConfigError(f"{key}: must be >= 0")
-    for key in ("notify_stall_s", "notify_no_progress_s", "notify_no_signal_s", "notify_state_stuck_s"):
+    for key in ("notify_stall_s", "notify_no_progress_s", "no_progress_halt_s", "notify_no_signal_s", "notify_state_stuck_s"):
         v = getattr(cfg, key)
         if v != 0 and v < 60:
             raise ConfigError(f"{key}: must be 0 (off) or >= 60")

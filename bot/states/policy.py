@@ -25,6 +25,8 @@ LOCK_DRAG_UP = 190  # px the key is dragged up (tested on 4 box phones; 90 px is
 UNLOCK_EXIT_S = 20.0  # a continuous-mode page this soon after a drag is left by the exit tap
 AUTO_WAKE_MAX = 8  # consecutive wake taps that do not leave continuous mode -> halt
 LOCK_KEY_WAIT_S = 1.3  # the lock key shows ~1.0 s after the wake tap and stays ~2.9 s: drag its spot inside that window
+_PROGRESS_SCREENS = (State.FARMING, State.AUTO_MODE, State.IN_DUNGEON, State.IN_BOSS_FIGHT)  # C4
+_GAME_DOWN_SCREENS = (State.DISCONNECTED, State.LOAD_FAILED, State.NOT_RUNNING, State.LOGIN_ENTER)  # own restart / give-up logic: not counted
 GUIDE_TARGETS = {"guide_skills_text": "skills_button", "guide_boss_text": "boss_icon",
                  "guide_more_text": "more_button", "guide_support_text": "support_tab",
                  "guide_equip_text": "gear_icon"}
@@ -82,6 +84,7 @@ class Policy:
         self._skin_backs = 0
         # D58: class read from the "ตัวละคร" page (once per run; None = unknown, never guessed)
         self.char_class: str | None = None
+        self._progress_seen: float | None = None
         self.class_gated: dict[str, int] = {}  # task -> times skipped because the class is unverified
         self._class_tries = 0
         self._class_last: float | None = None
@@ -182,6 +185,15 @@ class Policy:
         now = self._clock()
         state = snap.state
         prev, self._prev = self._prev, state
+        # C4: in game but never on a farming / dungeon / boss screen for a long time: stop with a picture
+        # (2026-12-11: two bots tapped empty space on the enhance page for 3.6 h, one alert only)
+        if state in _PROGRESS_SCREENS or state in _GAME_DOWN_SCREENS or self._progress_seen is None:
+            self._progress_seen = now
+        elif (self._cfg.no_progress_halt_s > 0
+              and now - self._progress_seen >= self._cfg.no_progress_halt_s):
+            return [Capture("no_progress_halt"),
+                    Halt(f"no farming, dungeon or boss screen for {int(now - self._progress_seen)} s "
+                         f"(now {state.name}): check the screen by hand")]
         if self._guide_unknown_since is not None and self._game_moved_on(snap):
             # an unmapped bubble is only "stuck" while nothing else happens: another screen, or
             # EXP coming in, means the quest goes on and the bubble is just a hint
