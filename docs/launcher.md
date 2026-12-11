@@ -55,3 +55,11 @@
 - **หน้าต่างบอทขึ้นแล้วปิดทันที**: เปิดเมนูข้อ 3 ดู alert ล่าสุด หรือรัน `Bot-Menu.bat start` จาก cmd เพื่อเห็นข้อความ
 - **ข้อ 2 บอกว่าไม่มีบอทรัน แต่หน้าต่างยังเปิดอยู่**: หน้าต่างอาจแสดง exit code ค้างรอปุ่ม ให้กดปุ่มใดก็ได้เพื่อปิด
 - โหมดทดสอบจาก cmd (ไม่มีเมนู): `Bot-Menu.bat start|stop|status|logs|captures|tests|emu|running`
+
+## Box-Ready.bat (ตรวจความพร้อมก่อนรัน box phone, อ่านอย่างเดียว)
+ดับเบิลคลิก `launcher\Box-Ready.bat` (หรือ `python tools/box_ready.py [--no-fetch] [--config FILE]`) ก่อนเปิดแผงทุกครั้ง — ตรวจ:
+โค้ดตามหลัง `origin/main` หรือไม่ (+ไฟล์ที่แก้ค้าง), `configs/control.local.yaml` โหลดได้, มือถือ/อีมูเลเตอร์ทุกตัวที่ลงทะเบียนออนไลน์
+(`unauthorized`/`offline`/ไม่พบ = FAIL), อุปกรณ์ที่ adb เห็นแต่แผงไม่รู้จัก (INFO), และมีแผงรันอยู่แล้วหรือไม่ (ต้องรีสตาร์ทแผงหลัง `git pull`
+เพื่อโหลดโค้ดและชื่องานใหม่). exit code: 0 พร้อม · 1 พร้อมแต่มีคำเตือน · 2 ไม่พร้อม. ใช้เฉพาะ `git fetch/rev-list/status` และ `adb devices` /
+`ldconsole list2` — ไม่แตะจอ ไม่ติดตั้ง ไม่ pull ให้ (อัปเดตโค้ดเอง: `git pull --ff-only`). ต้องรันในสภาพแวดล้อมเดียวกับแผง (WSL ถ้าแผงรันใน WSL)
+เพราะ `adb_path`/`ldplayer_path` ใน config เป็นพาธของสภาพแวดล้อมนั้น (รันจาก Windows ตรง ๆ กับ config แบบ WSL จะขึ้น "adb devices failed").
