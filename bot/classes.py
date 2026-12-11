@@ -7,7 +7,7 @@ old behaviour so a failed read does not stop a working bot.
 from __future__ import annotations
 
 VERIFIED_CLASSES: dict[str, frozenset[str]] = {
-    "skills": frozenset({"healer", "archer", "sword", "spear"}),  # templates cut from a healer; archer page checked on real frames (2026-12-11)
+    "skills": frozenset({"healer", "archer", "sword", "spear", "ninja"}),  # templates cut from a healer; archer page checked on real frames (2026-12-11)
     "qi_upgrade": frozenset({"healer"}),  # qi page templates were cut from a healer
 }
 

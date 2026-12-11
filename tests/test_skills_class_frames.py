@@ -52,7 +52,19 @@ def test_spear_skills_page_finders():
     assert abs(d["red_dot_slot"].x - 44 - 554) <= 6
 
 
+def test_ninja_skills_page_finders():
+    """Support tab selected, first slot trainable; the tab dot under the game's own guide bubble may be
+    missed by the dot finder, so only the slot and the train button are asserted."""
+    f = load("th_skills_ninja1.png")
+    lib = TemplateLibrary("assets/templates")
+    assert lib.find(f, "skills_page_title") is not None
+    train = lib.find(f, "skill_train_button")
+    assert train is not None and abs(train.x - 1312) <= 6 and abs(train.y - 827) <= 6
+    d = classify_skill_dots(find_red_dots(f))
+    assert abs(d["red_dot_slot"].x - 44 - 554) <= 6 and abs(d["red_dot_slot"].y + 44 - 300) <= 6
+
+
 def test_archer_is_now_allowed_to_train_skills():
     from bot.classes import task_allowed_for_class as ok
     assert ok("skills", "archer") and ok("skills", "healer")
-    assert ok("skills", "sword") and ok("skills", "spear") and not ok("skills", "ninja") and not ok("qi_upgrade", "archer")
+    assert ok("skills", "sword") and ok("skills", "spear") and ok("skills", "ninja") and not ok("skills", "harp") and not ok("qi_upgrade", "archer")

@@ -109,7 +109,7 @@ from bot.classes import task_allowed_for_class  # noqa: E402
 
 def test_class_gate_table():
     assert task_allowed_for_class("skills", "healer")
-    assert not task_allowed_for_class("skills", "ninja")
+    assert not task_allowed_for_class("skills", "harp")
     assert not task_allowed_for_class("qi_upgrade", "ninja")
     assert task_allowed_for_class("skills", None)          # unread: old behaviour
     assert task_allowed_for_class("enhance", "sword")      # not class-dependent
@@ -118,7 +118,7 @@ def test_class_gate_table():
 def test_policy_skips_skills_for_unverified_class():
     p, c = pol()
     assert p._task_on("skills")
-    p.decide(Snapshot(State.CHAR_PAGE, char_class="ninja"))
+    p.decide(Snapshot(State.CHAR_PAGE, char_class="harp"))
     assert not p._task_on("skills")
     assert p.class_gated["skills"] == 1
     assert p._task_on("side_quests")
